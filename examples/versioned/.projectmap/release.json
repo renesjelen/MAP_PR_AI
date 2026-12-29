@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "active": "current",
+  "profiles": {
+    "current": {
+      "version": "2.0",
+      "pins": {
+        "src/api.py": "a8029c5df2c3d2f6e982d49462901e946602f6f443f4468715d8ae5e3d6f3eca",
+        "src/page.js": "1a30da454c0f92f85bc5ba192e4af1e7657949c3106f7862dde6c2f8efcc4ded",
+        "src/test_api.py": "a41b3732b1c47d3926b0f7acd7bab18293172aca9cabe639af4c3b5b6c966e3c"
+      },
+      "journeys": {
+        "C01": {
+          "title": "Открыть список товаров",
+          "terms": [
+            "откр спис",
+            "показ товар"
+          ],
+          "steps": [
+            "src/page.js::openList",
+            "src/api.py::Catalog.list_items"
+          ],
+          "states": [
+            "idle",
+            "loading",
+            "ready"
+          ],
+          "contract": {
+            "input": "GET /items",
+            "output": "JSON array",
+            "error": "HTTP failure"
+          },
+          "invariants": [
+            "only one GET",
+            "response order preserved"
+          ],
+          "tests": [
+            "src/test_api.py"
+          ]
+        }
+      }
+    },
+    "archive": {
+      "version": "1.0",
+      "pins": {
+        "old/page.js": "b0bb3fcc9dd9e77fbd13c3b6c8468e698132e5acf844cb4f6cfc95edf3a12fc6"
+      }
+    }
+  }
+}

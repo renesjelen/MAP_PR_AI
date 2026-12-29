@@ -1,0 +1,7 @@
+title: 'Каталог'
+graph: .projectmap/out/graph.json
+map:
+  files: [docs/PROJECT-MAP.md]
+ignore:
+  - .projectmap/out/**
+  - .projectmap/grammars/**

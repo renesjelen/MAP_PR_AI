@@ -1,0 +1,3 @@
+title: Учебная корзина
+ignore: [".projectmap/**", "docs/PROJECT-MAP.md", ".pytest_cache/**", "**/__pycache__/**"]
+groups: {src: Расчёт, tests: Регрессии}

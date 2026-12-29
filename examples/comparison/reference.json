@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "suite_sha256": "c6dfc9b45168b3f32e6c599c7d8dab1e9a3530b9c1b9b3465154572078e7d4fd",
+  "implementation": "reference",
+  "build_path": "reference.py",
+  "build_sha256": "476d1f59e09bea39718015f28705496e55f17fae4d9d2e2998f2de63628f14ed",
+  "results": {
+    "empty": {
+      "outcome": "return",
+      "value": 0,
+      "state": "complete"
+    },
+    "pair": {
+      "outcome": "return",
+      "value": 2,
+      "state": "complete"
+    },
+    "absent": {
+      "outcome": "error",
+      "value": "MISSING",
+      "state": "idle"
+    }
+  }
+}

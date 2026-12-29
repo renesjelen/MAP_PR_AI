@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "routes": [
+    {
+      "id": "tiny",
+      "language": "javascript",
+      "call": "router.register",
+      "method": "GET"
+    }
+  ]
+}

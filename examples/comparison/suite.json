@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "contract": "list-size/v1",
+  "cases": {
+    "empty": {
+      "input": [],
+      "expected": {
+        "outcome": "return",
+        "value": 0,
+        "state": "complete"
+      }
+    },
+    "pair": {
+      "input": [
+        "one",
+        "two"
+      ],
+      "expected": {
+        "outcome": "return",
+        "value": 2,
+        "state": "complete"
+      }
+    },
+    "absent": {
+      "input": null,
+      "expected": {
+        "outcome": "error",
+        "value": "MISSING",
+        "state": "idle"
+      }
+    }
+  }
+}

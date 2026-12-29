@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "purpose": "Расчёт суммы заказа в целых копейках.",
+  "entrypoints": {
+    "total": "src/cart.py"
+  },
+  "commands": {
+    "test": {
+      "cwd": ".",
+      "source": "README.md",
+      "kind": "test",
+      "command": "python -m pytest -q tests"
+    }
+  },
+  "checks": {
+    "empty": {
+      "kind": "auto",
+      "title": "Пустая корзина и обычный заказ"
+    },
+    "receipt": {
+      "kind": "manual",
+      "title": "Сверка итога с контрольным чеком"
+    }
+  },
+  "rules": {
+    "money": {
+      "status": "accepted",
+      "level": "required",
+      "source": "docs/DECISIONS.md",
+      "paths": [
+        "src/**"
+      ],
+      "text": "Проверить нулевую сумму и итог в целых копейках.",
+      "why": "Пустой заказ возвращал ошибку.",
+      "owner": "Команда расчётов",
+      "reviewed": "2026-12-27",
+      "retire_when": "Смена денежного контракта",
+      "checks": [
+        "empty",
+        "receipt"
+      ]
+    },
+    "review": {
+      "status": "accepted",
+      "level": "advice",
+      "source": "AGENTS.md",
+      "paths": [
+        "**"
+      ],
+      "text": "Зафиксировать отрицательный случай.",
+      "why": "Не допустить возврата дефекта.",
+      "owner": "Команда",
+      "reviewed": "2026-12-27",
+      "retire_when": "При замене методики тестирования"
+    }
+  },
+  "incidents": {
+    "empty-order": {
+      "status": "fixed",
+      "source": "docs/DECISIONS.md",
+      "paths": [
+        "src/cart.py",
+        "tests/test_cart.py"
+      ],
+      "summary": "Пустая корзина вызывала ошибку.",
+      "cause": "Чтение первого элемента без проверки.",
+      "fix": "Суммировать элементы с начальным значением 0.",
+      "regression": "Пустой список возвращает 0.",
+      "checks": [
+        "empty"
+      ]
+    }
+  }
+}

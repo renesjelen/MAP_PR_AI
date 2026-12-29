@@ -1,0 +1,5 @@
+nodes:
+  - {id: items_page, kind: page, title: Карточка товара, path: src/ui.py}
+  - {id: catalog, kind: data, title: Товары, path: src/models.py}
+edges:
+  - {from: items_page, to: catalog, relation: reads}

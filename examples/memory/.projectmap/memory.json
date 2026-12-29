@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "events": [
+    {
+      "data": {
+        "id": "CART-ZERO",
+        "actor": "demo-agent",
+        "action": "propose",
+        "reason": "Пустой заказ нельзя пропускать при замене расчёта.",
+        "at": "2026-01-01T12:00:00Z",
+        "kind": "rule",
+        "summary": "Сверять сумму пустой корзины.",
+        "source": "README.md",
+        "paths": [
+          "current.py"
+        ],
+        "checks": [
+          "empty"
+        ],
+        "retire_when": "При изменении контракта цен"
+      },
+      "previous": null,
+      "files": {
+        "README.md": "6677a1d39cdddfbc1f81e9f9e8ff83b05bebcf47d2e57dd39a1bebcc54f8cfc3"
+      },
+      "digest": "c73574c77038b021758c27ea23239eca87a05f90409e10f69147eef08504d980"
+    },
+    {
+      "data": {
+        "id": "CART-ZERO",
+        "actor": "demo-owner",
+        "action": "accept",
+        "reason": "Сохраняем переход со старой версии.",
+        "at": "2026-01-02T12:00:00Z"
+      },
+      "previous": "c73574c77038b021758c27ea23239eca87a05f90409e10f69147eef08504d980",
+      "files": {},
+      "digest": "a4e9acf1c52b386d634f2248eba869b77f3761706b4356484eee516f86966175"
+    },
+    {
+      "data": {
+        "id": "CART-ZERO",
+        "actor": "demo-owner",
+        "action": "retire",
+        "reason": "Учебный пересмотр критерия.",
+        "at": "2026-01-03T12:00:00Z"
+      },
+      "previous": "a4e9acf1c52b386d634f2248eba869b77f3761706b4356484eee516f86966175",
+      "files": {},
+      "digest": "6199554ae8b01bf0d9648af3595e58cceab85b010f49f15048e2bbc9ded9437d"
+    },
+    {
+      "data": {
+        "id": "CART-ZERO",
+        "actor": "demo-owner",
+        "action": "reopen",
+        "reason": "Проверяем правило после пересмотра.",
+        "at": "2026-01-04T12:00:00Z"
+      },
+      "previous": "6199554ae8b01bf0d9648af3595e58cceab85b010f49f15048e2bbc9ded9437d",
+      "files": {},
+      "digest": "db2c69069a4f810661353cf79b41a283410e4cd1ebe7bd51627ddbb301c01789"
+    },
+    {
+      "data": {
+        "id": "CART-ZERO",
+        "actor": "demo-owner",
+        "action": "accept",
+        "reason": "У старого клиента остался такой сценарий.",
+        "at": "2026-01-05T12:00:00Z"
+      },
+      "previous": "db2c69069a4f810661353cf79b41a283410e4cd1ebe7bd51627ddbb301c01789",
+      "files": {},
+      "digest": "de473788a74355cdbe535326c917d5dbcd5e3d48ba49749eca3e8e4fce21716d"
+    },
+    {
+      "data": {
+        "id": "CART-PORT",
+        "actor": "demo-agent",
+        "action": "propose",
+        "reason": "Нужна сверка старой и новой функции.",
+        "at": "2026-01-06T12:00:00Z",
+        "kind": "migration",
+        "summary": "Перенести расчёт заказа",
+        "paths": [
+          "current.py",
+          "legacy.py"
+        ],
+        "source": "README.md"
+      },
+      "previous": "de473788a74355cdbe535326c917d5dbcd5e3d48ba49749eca3e8e4fce21716d",
+      "files": {
+        "README.md": "6677a1d39cdddfbc1f81e9f9e8ff83b05bebcf47d2e57dd39a1bebcc54f8cfc3"
+      },
+      "digest": "ff03b668c6f15366d1181e5e1255ffddabfe69047aba5afa25ddf8f4b8d58f66"
+    },
+    {
+      "data": {
+        "id": "CART-PORT",
+        "actor": "demo-agent",
+        "action": "observe",
+        "reason": "Совпадение на четырёх синтетических примерах.",
+        "at": "2026-01-07T12:00:00Z",
+        "source": "legacy.py",
+        "target": "current.py",
+        "test": "test_transfer.py",
+        "report": "report.txt",
+        "scope": "bench",
+        "result": "PASS",
+        "revision": "demo-v1"
+      },
+      "previous": "ff03b668c6f15366d1181e5e1255ffddabfe69047aba5afa25ddf8f4b8d58f66",
+      "files": {
+        "current.py": "0b4c284d3f0bcab1c14578e49c0861821585a9bece5a699d101e57637727dc8c",
+        "legacy.py": "8e82924c53b503531f3354413919f4cc1ba1b5d2be9daf63b2718d8b4af2d8fe",
+        "report.txt": "5ffebab49d9a4ade8ac68ea08a1117bc4f3ceb5ad45346e5036849bc6e261c89",
+        "test_transfer.py": "aa7e38960916241ecc560e480746bafc4724a0e87cdf0c1661496d1ea74167f9"
+      },
+      "digest": "60e3788fc52571231a974436b1d99d596cf20e2a9dd6cf79de1d6440c3812add"
+    }
+  ]
+}

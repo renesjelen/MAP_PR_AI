@@ -1,0 +1,6 @@
+
+# projectmap: построенные данные и личные слова
+.projectmap/out/
+.projectmap/grammars/
+.projectmap/private-terms.txt
+.projectmap/private-sessions/

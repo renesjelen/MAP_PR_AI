@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "purpose": "Учебный пример смены агента. Проверяем порядок маршрутов с одинаковым адресом.",
+  "entrypoints": {
+    "main": "main.py"
+  },
+  "checks": {
+    "dispatch": {
+      "kind": "manual",
+      "title": "Сверить приоритет обработчиков GET и тип ответа"
+    }
+  },
+  "rules": {
+    "order": {
+      "status": "accepted",
+      "level": "required",
+      "source": "main.py",
+      "paths": [
+        "main.py",
+        "pkg/**"
+      ],
+      "text": "Проверить приоритет подключённых маршрутов.",
+      "why": "По одному адресу объявлены HTML и данные.",
+      "owner": "Учебный проект",
+      "reviewed": "2026-12-28",
+      "retire_when": "Устранено совпадение адресов",
+      "checks": [
+        "dispatch"
+      ]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "purpose": "Учебный пример с вымышленным владельцем.",
+  "memory_reviewers": [
+    "demo-owner"
+  ],
+  "entrypoints": {
+    "Расчёт": "current.py"
+  },
+  "checks": {
+    "empty": {
+      "kind": "auto",
+      "title": "Пустая корзина и обычный заказ"
+    }
+  },
+  "rules": {},
+  "incidents": {}
+}

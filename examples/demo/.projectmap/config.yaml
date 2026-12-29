@@ -1,0 +1,28 @@
+# Конфиг projectmap. Документация: MAP_PR_AI/README.md (или `projectmap --help`).
+title: 'demo'
+graph: .projectmap/out/graph.json  # граф строит `projectmap index`; в git не хранится
+
+# Осознанные исключения: то, что карте не нужно. У каждого — причина; всё остальное, чего нет в графе, считается пробелом.
+ignore:
+  []
+
+# Цели охвата по слоям (доля 0..1). Ниже цели проба видна как пробел, `projectmap check --strict` даёт код выхода 1.
+targets:
+  files: 0.9
+  doc_refs_valid: 0.95
+  metrics: 0.9
+
+# Файлы карты, которые правят вместе с кодом (хук commit-msg). Пусто — проверка выключена.
+map:
+  files: []
+  waiver: 'Карта: не требуется'
+
+# Слова, которых не должно быть в коммитах (имена людей, заказчиков), — в файле, который в git не попадает.
+privacy:
+  terms_file: .projectmap/private-terms.txt
+
+# Подсистемы по умолчанию — первый каталог пути. Свои правила: {префикс пути: название}.
+groups: {}
+
+# Адаптеры стека: auto — все, чей стек есть в проекте (fastapi, sqlalchemy, env, docker, markdown, scripts, web).
+adapters: auto

@@ -1,0 +1,4 @@
+title: Каталог
+adapters: auto
+map:
+  files: [docs/PROJECT-MAP.md]

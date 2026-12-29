@@ -1,0 +1,2 @@
+# Preserve the imported 0.19.0 snapshot byte-for-byte, including original line endings.
+* -text

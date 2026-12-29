@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "active": "demo",
+  "profiles": {
+    "demo": {
+      "version": "1",
+      "pins": {
+        "demo.py": "c48f502f651c14bf2d5cd5580845523385fc3e50b3afe82bf1d93cdc4a5c8d98",
+        "billing/billing.csproj": "3366e04849fcd0ff3b550f224880717a32a6064ad8359423ac75f2d5af1ac91c",
+        "billing/Program.cs": "cb79338a97c57dda030d8eb19f3ca5fcb9ba453e785166ad16f567e8daa0f069",
+        "browser/page.js": "460906dcf27c82c935f52da167c71e677bb4d9ad62590f1d26938f29a6d639dd",
+        "CommonModules/Склад/Ext/Module.bsl": "b38886ab7096c1bf40a6bfcc3900dbfb6460774c26df17cb64d7c2c511d4fd2c",
+        "Documents/Заказ/Ext/ObjectModule.bsl": "58a9d280bdc65874664a8328cdf08ff061261fcbeacdb5bca1d33becf5f23bc5",
+        "price/price.cpp": "4de47c4bab9e86744c309a07f4f13de3d13056e41e267131dee6a140a7b73dfb",
+        "tests/test_checkout.py": "bdc5215ae2296f30b01b1d3ceb76fdcaece4686b315ea33541e4dfea870c4179",
+        "tiny/server.js": "61a0c30fcca2963d0e0061417a4e487b5a54e8aa8c66606cfb64d3b132537dfc",
+        "warehouse/Cargo.toml": "0bc0a1f8816875045fc7fdfb104e04a14a9361ef53f2eb530bf89143b9412399",
+        "warehouse/src/inventory.rs": "a6fe5df8565526e1ba14c6ec9c81e4d07df359b97a3f6a58a8fc536c42adf418",
+        "warehouse/src/main.rs": "7bca5161fc071596396eee9cfcc8cbe13a5101fc3aba6b872f6666aafb93a355"
+      },
+      "journeys": {
+        "CART-1": {
+          "title": "Подсчёт суммы заказа",
+          "terms": [
+            "сумм заказ"
+          ],
+          "steps": [
+            "demo.py::checkout",
+            "demo.py::total",
+            "demo.py::adjust"
+          ],
+          "tests": [
+            "tests/test_checkout.py"
+          ],
+          "states": [
+            "items",
+            "total"
+          ],
+          "invariants": [
+            "Список входных чисел не меняется"
+          ],
+          "contract": {
+            "input": "Список чисел",
+            "output": "Сумма",
+            "error": "TypeError при несовместимых типах"
+          }
+        }
+      }
+    }
+  }
+}

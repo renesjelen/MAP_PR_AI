@@ -1,0 +1,5 @@
+map:
+  files: [.projectmap/out/navigation.md, docs/PROJECT-MAP.md]
+groups:
+  src: Каталог
+  tests: Проверки

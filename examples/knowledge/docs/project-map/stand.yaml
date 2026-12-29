@@ -1,0 +1,3 @@
+items:
+  - {path: src, kind: code, purpose: Модули каталога}
+  - {path: local-cache, kind: cache, purpose: Временные файлы, optional: true}

@@ -1,0 +1,2 @@
+title: Учебная история решений
+ignore: [".projectmap/**", "docs/PROJECT-MAP.md", "**/__pycache__/**"]
