@@ -1,0 +1,30 @@
+# Changelog
+
+[Русский](CHANGELOG.ru.md) · [Release archive](docs/releases/)
+
+The current source candidate is **0.19.0**. Intermediate reports are archived; dates/numbers are scoped to their original experiments, not advertised as public releases.
+
+| Version | Main development |
+|---|---|
+| 0.19.0 | [Verified Python call-site resolution and import evidence](docs/releases/0.19.0.en.md) |
+| 0.18.0 | [Source client and retained-history reading](docs/releases/RELEASE-0.18.0.md) |
+| 0.17.1 | [Compact MCP and duplicate context accounting](docs/releases/RELEASE-0.17.1.md) |
+| 0.17.0 | [Budgeted source excerpts](docs/releases/RELEASE-0.17.0.md) |
+| 0.16.0 | [Task-oriented context and measurements](docs/releases/RELEASE-0.16.0.md) |
+| 0.15.0 | [Current change context and task continuation](docs/releases/RELEASE-0.15.0.md) |
+| 0.14.1 | [User action to technical route](docs/releases/RELEASE-0.14.1.md) |
+| 0.13.0 | [Subsystem reconstruction](docs/releases/RELEASE-0.13.0.md) |
+| 0.12.0 | [Agent handoff, working map and observed behavior](docs/releases/RELEASE-0.12.0.md) |
+| 0.11.0 | [Existing maps and atlas](docs/releases/RELEASE-0.11.0.md) |
+| 0.10.0 | [Engineering memory and behavior transfer](docs/releases/RELEASE-0.10.0.md) |
+| 0.9.1 | [Route equivalence checks](docs/releases/RELEASE-0.9.1.md) |
+| 0.9.0 | [Onboarding and task workflow](docs/releases/RELEASE-0.9.0.md) |
+| 0.8.3 | [Change impact and test order](docs/releases/RELEASE-0.8.3.md) |
+| 0.8.2 | [Source-grounded evidence](docs/releases/RELEASE-0.8.2.md) |
+| 0.8.1 | [Extended search](docs/releases/RELEASE-0.8.1.md) |
+| 0.8.0 | [Architecture, adapters, BSL, call sites](docs/releases/RELEASE-0.8.md) |
+| 0.7.0 | [Release profiles and observation comparison](docs/releases/RELEASE-0.7.md) |
+
+## Roadmap — not shipped
+
+0.20: resolve remaining conditional-import failures, SCIP and natural-language task retrieval; 0.21: unified editor context; 0.22: user flows and incremental indexing; 0.23: multiple repositories and runtime evidence; 0.24: behavior transfer; 0.25: independent comparisons; 1.0: independent end-to-end trials with handoff and transfer. See [release readiness](RELEASE-PREPARATION.md). Scope and versions may change with testing.

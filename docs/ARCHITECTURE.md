@@ -1,0 +1,31 @@
+# Architecture — code graph and engineering memory
+
+[Русский](ARCHITECTURE.ru.md) · [Docs](README.md)
+
+MAP_PR_AI indexes a particular checkout, not a fictional architecture inferred by a model. Each relationship has a source or a stated basis. The graph does not replace runtime validation.
+
+```mermaid
+flowchart TD
+  A["Source files, documentation, tests, Git"] --> B["Language extraction: AST / Tree-sitter / BSL"]
+  B --> C["Symbol and call/import resolution"]
+  A --> D["Framework adapters: routes, UI, data, config"]
+  C --> E["Versioned project graph"]
+  D --> E
+  E --> F["Coverage, metrics, freshness"]
+  E --> G["MCP / CLI: bounded verified context"]
+  E --> H["Markdown atlas / HTML viewer"]
+  I["Local task records and observations"] --> J["Handoff, change context, regression plan"]
+  E --> J
+  J --> G
+  K["Optional local embeddings / summaries"] -.-> G
+```
+
+A source-location query verifies relevant files and returns a bounded excerpt. The Python call-position resolver handles selected import aliases/re-exports and lexical scope, refuses ambiguous cases and checks freshness. Dynamic dispatch, runtime decorators and indirect calls are not universally resolved.
+
+Framework-specific adapters add relationships for supported routes, tables, templates, environment variables, scripts and configuration. Automatic grouping is derived from paths and structural relationships; author-provided rules have priority. Coverage probes are separate from mere graph size.
+
+The engineering-memory layer records task handoff, decisions, reopened work and observed checks. A stored observation is tied to its source and state. A regression plan proposes what to check; it does not certify execution. Behavior comparisons compare recorded observations and do not execute arbitrary target code themselves.
+
+The optional local model and embedding service can improve retrieval but are not the source of structural truth. A missing parser degrades available evidence. The index observer reports changes; genuinely incremental graph maintenance and multi-repository graphs are planned.
+
+For implementation entry points and all files see [module map](MODULES.md). For privacy boundaries see [security](../SECURITY.md).

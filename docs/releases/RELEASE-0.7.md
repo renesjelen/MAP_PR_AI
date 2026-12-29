@@ -37,7 +37,7 @@ Copy-Item -Recurse -LiteralPath .\examples\versioned -Destination $root
 
 ## Сборки, маршруты и контракты
 
-Смотрите [пример декларации](examples/versioned/.projectmap/release.json). Файл `.projectmap/release.json` добровольный. Он описывает область анализа каждой версии. Без него прежний поиск по проекту продолжает работать.
+Смотрите [пример декларации](../../examples/versioned/.projectmap/release.json). Файл `.projectmap/release.json` добровольный. Он описывает область анализа каждой версии. Без него прежний поиск по проекту продолжает работать.
 
 - `active` указывает профиль по умолчанию для task_context, release_context и release_impact. Профиль выбирается явно параметром `--profile`. Для точных команд context_many, get_symbol_source, trace_flow, impact, context и semantic_search задайте профиль явно. Без него они используют весь индекс.
 - `pins` сопоставляет точные относительные пути и SHA-256 байтов. Берите их из проверенной ведомости сборки. Профиль может представлять подмножество исходников. Такая ведомость не доказывает, что в сборку вошли только они. Записи за пределами проекта, пропущенные конфигурацией файлы и несогласованные хеши не принимаются. При наличии overlays храните версии в разных доступных каталогах изолированного снимка.
@@ -53,7 +53,7 @@ Copy-Item -Recurse -LiteralPath .\examples\versioned -Destination $root
 & .\map.cmd compare --root .\examples\comparison --suite suite.json --reference reference.json --candidate candidate.json
 ~~~
 
-В архиве есть [наблюдения](examples/comparison/reference.json), [набор входов](examples/comparison/suite.json) и две учебные функции. Для повторного получения только этих учебных наблюдений выполните из каталога комплекта следующую команду.
+В архиве есть [наблюдения](../../examples/comparison/reference.json), [набор входов](../../examples/comparison/suite.json) и две учебные функции. Для повторного получения только этих учебных наблюдений выполните из каталога комплекта следующую команду.
 
 ~~~powershell
 & .\runtime\python.exe -B -X utf8 -c "import sys,runpy;sys.path.insert(0,'examples/comparison');runpy.run_path('examples/comparison/record.py')"

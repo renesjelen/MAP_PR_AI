@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="210" viewBox="0 0 1000 210" role="img" aria-labelledby="title desc">
+<title id="title">MAP_PR_AI</title><desc id="desc">Local project context, graph of source relationships and verified evidence.</desc>
+<rect width="1000" height="210" rx="14" fill="#13262d"/>
+<g fill="none" stroke="#71949d" stroke-width="2.4" stroke-linecap="round"><path d="M58 62L125 36 201 78 153 150 77 165 58 62M125 36L153 150M58 62L201 78M77 165L201 78"/></g>
+<g fill="#13262d" stroke="#9dcccb" stroke-width="2.8"><circle cx="58" cy="62" r="13"/><circle cx="125" cy="36" r="10"/><circle cx="201" cy="78" r="14"/><circle cx="153" cy="150" r="12"/><circle cx="77" cy="165" r="9"/></g><circle cx="153" cy="150" r="6" fill="#c1e0d9"/><path d="M235 28v154" stroke="#42616d" stroke-width="1"/>
+<text x="270" y="61" fill="#a2c6c7" font-family="ui-monospace,Consolas,monospace" font-size="16" letter-spacing="2">LOCAL PROJECT CONTEXT</text>
+<text x="267" y="125" fill="#f3f7f7" font-family="ui-sans-serif,Segoe UI,Arial,sans-serif" font-size="62" font-weight="700" letter-spacing="-2">MAP_PR_AI</text>
+<text x="270" y="167" fill="#c0d0d5" font-family="ui-sans-serif,Segoe UI,Arial,sans-serif" font-size="23">Source graph · Evidence · Engineering memory</text></svg>
