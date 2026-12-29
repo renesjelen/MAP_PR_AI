@@ -1,9 +1,11 @@
 # Release-preparation checklist
 
 - [x] Isolated private repository; source snapshot separated from production, portable runtime, and private project state.
-- [ ] Verify first source install on a clean Windows machine. Compare with the packaged 0.19.0 test result.
+- [x] Repeat the 484 package tests on an isolated clean source copy with the copied, known runtime; verify quick-start and offline wheel build.
+- [ ] Verify first source install on an unrelated clean Windows machine and hosted CI.
 - [ ] Review all third-party dependencies and redistribution notices (including bundled G6 and platform grammar/runtime artifacts).
-- [ ] Verify no secrets, real project content, or private agent transcripts exist in the staged history.
+- [x] Exclude private-session directories, real indexes, credentials and binary runtimes; run targeted indicator and staged-byte checks on the baseline.
+- [ ] Complete the final full-history secret and content review before public visibility.
 - [ ] Finalize project name, English documentation, versioning, and public license statement with the owner.
 - [ ] Complete planned 0.20 work in a separate branch/candidate; do not overwrite the active instrument.
 - [ ] Publish reproducible, pinned tasks with accuracy, abstention, tokens, tool calls, time, and index costs. Include CodeGraph, GitNexus, Code Memory and Codebase Memory MCP with the same model, repository snapshot and scoring.
