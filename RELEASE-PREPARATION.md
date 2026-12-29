@@ -6,7 +6,8 @@
 - [ ] Review all third-party dependencies and redistribution notices (including bundled G6 and platform grammar/runtime artifacts).
 - [x] Exclude private-session directories, real indexes, credentials and binary runtimes; run targeted indicator and staged-byte checks on the baseline.
 - [ ] Complete the final full-history secret and content review before public visibility.
-- [ ] Finalize project name, English documentation, versioning, and public license statement with the owner.
+- [x] Owner confirmed MIT for project-authored code on 2026-12-30; retain third-party notices.
+- [ ] Finalize project name, English documentation and versioning before public release.
 - [ ] Complete planned 0.20 work in a separate branch/candidate; do not overwrite the active instrument.
 - [ ] Publish reproducible, pinned tasks with accuracy, abstention, tokens, tool calls, time, and index costs. Include CodeGraph, GitNexus, Code Memory and Codebase Memory MCP with the same model, repository snapshot and scoring.
 - [ ] Exercise independent agent task handoffs and behavior-transfer scenarios.
