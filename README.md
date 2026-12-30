@@ -2,6 +2,8 @@
 
 [Русская версия](README.ru.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
+[Project history: from BSL Atlas and DepMap to MAP_PR_AI and SpannerCG](https://patola.ru/journal/ai-code-map-bsl-atlas-to-spannercg) (Russian).
+
 ![MAP_PR_AI: source graph, verified context, engineering memory](docs/assets/project-map.svg)
 
 **A local-first code intelligence and project mapping MCP server for coding agents.** Navigate source code, understand architecture, constrain context and resume work across sessions with evidence tied to the current revision.
@@ -22,6 +24,10 @@ An agent can find a function with ordinary search, but that does not establish w
 | Engineering memory | Task state, change scope, related tests and handoff records |
 | Change and behavior | Advisory impact/regression plans and comparison of recorded observable behavior |
 | Local-first | Structural navigation without hosted LLMs; optional BGE-M3 embeddings/local model; initial parser downloads may require the Internet |
+
+### Related projects
+
+[Google SpannerCG](https://github.com/cloudspannerecosystem/spannercg) focuses on code-graph navigation and impact analysis using Spanner (shared Cloud Spanner Graph or local Spanner Omni). [CodeGraph](https://github.com/colbymchenry/codegraph) provides local tree-sitter-based code navigation with SQLite and MCP. MAP_PR_AI combines source navigation with engineering-memory records tied to a revision: task handoff, related tests and advisory change/behavior checks. The current release is experimental; these tools have overlapping goals, and no controlled head-to-head benchmark has been run.
 
 ## Quick start — source checkout
 
