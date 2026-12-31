@@ -1,3 +1,5 @@
+> RC6 Public Preview: for the current source distribution, evidence boundary and limits, see [release notes](releases/1.0.0-rc6.en.md). Earlier release-specific observations below remain historical.
+
 # Agent workflow — evidence before edits
 
 [Русский](AGENT-WORKFLOW.ru.md) · [Docs](README.md)

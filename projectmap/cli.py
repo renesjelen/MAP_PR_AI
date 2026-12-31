@@ -61,6 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
     scaffold.add_argument("--graph", default="", help="готовый граф (json); по умолчанию из конфига, а если его нет — строится заново")
     scaffold.add_argument("--output", default="", help="файл карты; по умолчанию первый из `map.files` конфига или docs/PROJECT-MAP.md")
     scaffold.add_argument("--check", action="store_true", help="ничего не писать; код выхода 1, если документ отстаёт от графа")
+    scaffold.add_argument("--runtime-evidence", action="store_true", help="Read-only live runtime evidence projection (JSON); does not update the canonical map")
+    coverage_import = sub.add_parser("coverage-import", help="Explicitly import a digest-pinned normalized test-run artifact")
+    _common(coverage_import)
+    coverage_import.add_argument("--artifact", required=True)
+    coverage_import.add_argument("--sha256", required=True)
+    coverage_import.add_argument("--manifest", required=True)
     hooks = sub.add_parser("hooks", help="git-хуки: личные данные в коммите и карта вместе с кодом")
     _common(hooks)
     hooks.add_argument("action", choices=["install", "uninstall", "status"])
@@ -102,6 +108,9 @@ def _load(args: argparse.Namespace) -> tuple[Path, Config]:
 
 def build_and_write(root: Path, config: Config, output: Path, *, metrics: bool = True, history_limit: int = 500) -> dict:
     """Построить граф (с метриками) и записать его в файл; возвращает граф."""
+    from .scope import authority
+    if authority(root,config) is not None:
+        raise ValueError('Scoped graph requires sealed transactional update')
     graph = build_graph(root, config, history_limit=history_limit)
     if metrics:
         enrich(graph, MetricsOptions(**config.metrics))
@@ -121,6 +130,12 @@ def build_and_write(root: Path, config: Config, output: Path, *, metrics: bool =
 
 def run_index(args: argparse.Namespace, *, atlas: bool) -> int:
     root, config = _load(args)
+    from .scope import authority
+    if authority(root,config) is not None:
+        from .freshness import update
+        if args.output or args.config:
+            raise ValueError('Scoped index requires canonical configuration and output')
+        return update(root,full=True)
     output = Path(args.output) if args.output else root / config.graph
     started = time.time()
     graph = build_and_write(root, config, output, metrics=not args.no_metrics, history_limit=args.history_limit)
@@ -146,30 +161,78 @@ def run_index(args: argparse.Namespace, *, atlas: bool) -> int:
 
 
 def run_map_command(args: argparse.Namespace) -> int:
-    from projectmap.scaffold import render_document
-
-    root, config = _load(args)
-    graph_path = Path(args.graph) if args.graph else root / config.graph
-    if args.check and not graph_path.is_file():
-        print("Нет графа. Сначала выполните index.")
-        return 1
-    graph = load_graph(graph_path) if graph_path.is_file() else build_and_write(root, config, graph_path)
-    output = Path(args.output) if args.output else root / (config.map_files[0] if config.map_files else "docs/PROJECT-MAP.md")
-    existing = output.read_text(encoding="utf-8") if output.is_file() else None
-    text, report = render_document(graph, config, existing, title=config.title or root.name)
-    summary = (f"строк {report['rows']}, без вписанного описания {report['unfinished']}"
-               + (f", добавлено {report['added']}, удалено {report['removed']}" if existing else ""))
-    if args.check:
-        stale = existing != text
-        print(("карта отстаёт от графа: " if stale else "карта актуальна: ") + summary)
-        return 1 if stale else 0
-    output.parent.mkdir(parents=True, exist_ok=True)
-    if existing != text:
-        from .freshness import atomic_text
-        atomic_text(output, text)
-    print(f"записано: {output} ({summary})")
+    from projectmap.freshness import PRIMARY_PENDING, local, verify, update
+    from projectmap.config import CONFIG_PATH
+    root = Path(args.root).resolve()
+    # Transactional update/receipt use the canonical configuration; do not
+    # silently accept an alternate configuration whose scope would be ignored.
+    config = load_config(root)
+    if args.config and Path(args.config).absolute() != local(root, CONFIG_PATH):
+        alternate = Path(args.config).absolute()
+        if (not args.output or not alternate.is_file() or alternate.resolve() != alternate or
+                load_config(root, alternate) != config):
+            raise ValueError("map requires the canonical project configuration; alternate --config with divergent scope or primary output is unsupported")
+    if local(root, PRIMARY_PENDING).is_file():
+        raise ValueError("Primary update is incomplete; retry update first.")
+    if not args.graph and not args.output:
+        if args.check:
+            ok = verify(root).get("ok", False)
+            print("\u043a\u0430\u0440\u0442\u0430 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u0430" if ok else "\u043a\u0430\u0440\u0442\u0430 \u043e\u0442\u0441\u0442\u0430\u0451\u0442 \u043e\u0442 \u0433\u0440\u0430\u0444\u0430")
+            return 0 if ok else 1
+        return update(root)
+    # An explicit export is a copy of the sealed map, never a renderer of
+    # arbitrary unverified graph bytes or of hand-written destination content.
+    from projectmap.following import exclusive
+    from projectmap.primary_update import LOCK
+    from projectmap.freshness import digest_or_none
+    import os
+    import tempfile
+    graph = local(root, config.graph)
+    primary = local(root, (config.map_files or ["docs/PROJECT-MAP.md"])[0])
+    if args.graph and Path(args.graph).absolute() != graph:
+        raise ValueError("Explicit graph must be the current canonical graph")
+    if not args.output:
+        raise ValueError("Explicit graph requires --output; use update for the primary map")
+    target = Path(args.output).absolute()
+    # Keep exports inside the reserved output directory so they cannot mutate
+    # the indexed source inventory, receipt, config or private annotation ledger.
+    out_dir = local(root, ".projectmap/out")
+    if (target.parent != out_dir or target.resolve() != target or
+            target.suffix.lower() != ".md" or target in {primary, local(root, ".projectmap/out/knowledge-atlas.md")} or
+            target.name.casefold() in {"knowledge-atlas.md", primary.name.casefold()}):
+        raise ValueError("Explicit output must be a distinct Markdown file directly in .projectmap/out")
+    with exclusive(root, lock_path=LOCK):
+        if not verify(root).get("ok", False):
+            raise ValueError("Current canonical graph/map receipt is stale; update first")
+        raw = primary.read_bytes()
+        digest = digest_or_none(primary)
+        def current():
+            return digest_or_none(primary) == digest and verify(root).get("ok", False)
+        if not current():
+            raise ValueError("Scope changed; update first")
+        if target.exists():
+            if not target.is_file() or target.read_bytes() != raw:
+                if args.check:
+                    return 1
+                raise ValueError("Explicit output already exists and differs; refusing overwrite")
+            return 0
+        if args.check:
+            return 1
+        with tempfile.NamedTemporaryFile(dir=out_dir, delete=False) as temp:
+            temporary = Path(temp.name)
+            temp.write(raw)
+        try:
+            if not current():
+                raise ValueError("Scope changed; update first")
+            # Atomic create without replacing an existing destination.
+            os.link(temporary, target)
+            if not current():
+                if target.is_file() and target.read_bytes() == raw:
+                    target.unlink()
+                raise ValueError("Scope changed during export; retry update")
+        finally:
+            temporary.unlink(missing_ok=True)
     return 0
-
 
 def run_init_command(args: argparse.Namespace) -> int:
     from projectmap.hooks import install
@@ -215,16 +278,35 @@ def _view_of(args: argparse.Namespace) -> tuple[Path, dict]:
     """Данные просмотрщика по готовому графу (или по свежему, если графа ещё нет)."""
     root, config = _load(args)
     graph_path = Path(args.graph) if args.graph else root / config.graph
-    graph = load_graph(graph_path) if graph_path.is_file() else build_and_write(root, config, graph_path)
-    return root, build_view(graph, title=config.title or root.name, ide=config.ide, root=root.as_posix())
+    from projectmap.mcp_server import Graph
+    from projectmap.freshness import local, PRIMARY_PENDING
+    if local(root,PRIMARY_PENDING).is_file():raise ValueError('Primary update is incomplete; retry update first.')
+    g=Graph(root,graph_path)
+    before=g.scope_stamp()
+    view=build_view(g.data,title=config.title or root.name,ide=config.ide,root=root.as_posix())
+    if before!=g.scope_stamp():raise ValueError('Access scope changed; update the map before export.')
+    return root,view
 
 
 def run_export(args: argparse.Namespace) -> int:
     root, view = _view_of(args)
     output = Path(args.output) if args.output else root / ".projectmap" / "out" / f"map.{args.format}"
+    from .scope import authority
+    from .freshness import verify_public
+    scope=authority(root)
+    if scope is not None:
+        output=output.absolute()
+        if output.parent != root/'.projectmap/out' or output.resolve()!=output or output.name=='map.html' or output.exists():
+            raise ValueError('Scoped export requires a new reserved output file; use sealed map.html for HTML')
+        if not verify_public(root).get('ok') or authority(root)!=scope:
+            raise ValueError('Active scope changed; update first')
     output.parent.mkdir(parents=True, exist_ok=True)
     from .freshness import atomic_text
     atomic_text(output, render(view, args.format))
+    if scope is not None and (authority(root)!=scope or not verify_public(root).get('ok')):
+        from .primary_update import quarantine_file
+        quarantine_file(root,output)
+        raise ValueError('Active scope changed during export')
     print(f"записано: {output} ({output.stat().st_size // 1024} КБ)")
     return 0
 
@@ -237,8 +319,34 @@ def run_serve(args: argparse.Namespace) -> int:
     root, view = _view_of(args)
     output = root / ".projectmap" / "out" / "map.html"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render(view, "html"), encoding="utf-8", newline="")
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(output.parent))
+    from .scope import authority
+    from .config import load_config_public
+    from .freshness import verify_public
+    scope=authority(root,load_config_public(root))
+    if scope is None:
+        output.write_text(render(view, "html"), encoding="utf-8", newline="")
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(output.parent))
+    else:
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != '/map.html':
+                    self.send_error(404);return
+                try:
+                    if not verify_public(root).get('ok'):
+                        raise ValueError('stale')
+                    import hashlib
+                    from .freshness import RECEIPT,local,HTML
+                    sealed=local(root,RECEIPT).read_bytes()
+                    data=output.read_bytes()
+                    if (json.loads(sealed)['artifacts'][HTML]!=hashlib.sha256(data).hexdigest() or
+                        local(root,RECEIPT).read_bytes()!=sealed or not verify_public(root).get('ok') or authority(root,load_config_public(root)) != scope):
+                        raise ValueError('scope changed')
+                except (OSError,ValueError,TypeError,KeyError):
+                    self.send_error(409,'Scope changed; update and reopen');return
+                self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8')
+                self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(data)))
+                self.end_headers();self.wfile.write(data)
+        handler=Handler
     handler.log_message = lambda *a, **k: None  # type: ignore[attr-defined]
     with http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         url = f"http://127.0.0.1:{args.port}/map.html"
@@ -286,6 +394,14 @@ def run_chat_command(args: argparse.Namespace) -> int:
 
 def run_check(args: argparse.Namespace) -> int:
     root, config = _load(args)
+    from .scope import authority
+    if authority(root,config) is not None:
+        from .freshness import verify_public
+        if args.graph or args.config or args.output:
+            raise ValueError('Scoped check requires canonical verified artifacts')
+        result=verify_public(root)
+        print(json.dumps(result,ensure_ascii=False))
+        return 0 if result.get('ok') else 1
     graph_path = Path(args.graph) if args.graph else root / config.graph
     if not graph_path.is_file():
         print(f"projectmap check: графа нет: {graph_path} (постройте его командой `projectmap index`)", file=sys.stderr)
@@ -326,6 +442,22 @@ def main(argv: list[str] | None = None) -> int:
         return run_check(args)
     if args.command == "init":
         return run_init_command(args)
+    if args.command == "coverage-import" or (args.command == "map" and args.runtime_evidence):
+        from .coverage_ledger import import_run, render_projection
+        from .mcp_server import Graph
+        from .config import load_config_public
+        from .freshness import local
+        import json
+        root = Path(args.root).absolute()
+        if args.config or (args.command == "map" and (args.graph or args.output or args.check)):
+            raise ValueError("Runtime evidence uses canonical scope and read-only stdout projection")
+        graph = Graph(root, local(root, load_config_public(root).graph), lazy=True)
+        if not graph.path.is_file(): raise ValueError("Index project explicitly before runtime evidence")
+        if args.command == "coverage-import":
+            value = graph.guarded(lambda g, _: import_run(g, args.artifact, args.sha256, args.manifest), {})
+            print(json.dumps(value))
+        else: print(graph.guarded(lambda g, _: render_projection(g), {}))
+        return 0
     if args.command == "map":
         return run_map_command(args)
     if args.command == "hooks":

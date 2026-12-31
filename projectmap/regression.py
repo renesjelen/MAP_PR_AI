@@ -45,6 +45,20 @@ def walk(data, scope, seeds, depth):
                 (edge['rel'] == 'covers' and not edge.get('line')))
         incoming[b].append((a, weak, edge))
         dependencies[a].add(b)
+    # Ambiguous HTTP tests are real literal request candidates, not unique handler coverage.
+    # Include their registration host as an advisory dependency so changing include order
+    # cannot silently drop a dispatch test. Never add a covers edge to the graph.
+    for node in data['nodes']:
+        if node.get('kind') != 'route' or not node.get('http_test_candidates'):
+            continue
+        targets = {node.get('path')} | {v.get('host') for v in node.get('contract', {}).get('order', [])}
+        for site in node['http_test_candidates']:
+            src = paths.get(site.get('test'))
+            if not src or not is_test_path(src):
+                continue
+            for dst in sorted(t for t in targets if t in scope and t != src):
+                incoming[dst].append((src, True, {'rel':'calls_api', 'how':'http_candidate', 'line':site.get('line')}))
+                dependencies[src].add(dst)
     seen = {p: dict(distance=0, inferred=False) for p in sorted(seeds & files(data).keys())}
     todo = deque(seen)
     boundary = set()
@@ -134,7 +148,7 @@ def selection(profile, reasons, reached, seeds, available):
 
 def baseline(g, cfg):
     source = g.data.get('source', {})
-    legacy=source.get('version') in ('0.11.0','0.12.0','0.13.0','0.14.0','0.14.1','0.15.0','0.16.0','0.17.0','0.17.1','0.18.0')
+    legacy=source.get('version') in ('0.11.0','0.12.0','0.13.0','0.14.0','0.14.1','0.15.0','0.16.0','0.17.0','0.17.1','0.18.0','0.19.0','0.20.0a1','0.20.0a2','0.20.0a3','0.20.0a4','0.20.0a5','0.20.0a6','0.20.0a7','0.20.0a8','0.20.0a9','1.0.0rc1')
     require(legacy or source.get('version') == __version__, 'Требуется исходная карта этой версии до правок.')
     require(source.get('metadata') == metadata(g.root),
             'Изменились настройки, адаптеры или release.json. Восстановите базовый профиль для сравнения.')
@@ -164,6 +178,8 @@ def regression_plan(g, args):
     if local(g.root, MODEL).is_file():
         model = read_model(g.root, g.data, check_disk=False)
         name = args.get('profile', model['active'])
+        from .scope import assert_profile, authority
+        assert_profile(authority(g.root, cfg), name)
         require(name in model['profiles'], 'Неизвестный профиль ' + str(name))
         profile = model['profiles'][name]
         bound = scoped_graph(g, profile)

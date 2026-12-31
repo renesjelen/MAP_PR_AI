@@ -113,7 +113,7 @@ def architecture(g,args):
 
 
 def quality(g,args):
-    from .freshness import verify
+    from .freshness import verify_public
     from .release import step_evidence
     from .schema import validate_graph
     from . import __version__
@@ -157,14 +157,15 @@ def quality(g,args):
                 else:
                     links['static']+=1
     try:
-        check=verify(g.root)
+        check=verify_public(g.root,profile=args.get("profile"))
         if check.get('ok') and g.data.get('source',{}).get('version')!=__version__:
             check={'ok':False,'errors':['Сервер использует другой индекс']}
     except (OSError,ValueError,TypeError,KeyError) as err:
         check={'ok':False,'errors':[str(err)]}
     result=dict(scope=args.get('profile','all-indexed'),
-        verification_scope='whole-project',fresh=check['ok'],
+        verification_scope=check.get('verification_scope','public'),fresh=check['ok'],
         unfinished=check.get('unfinished'),verification_errors=check.get('errors',[])[:limit],
+        scope_unresolved=bool(check.get('scope_unresolved')),
         files=len(files),languages=dict(languages),file_only=dict(file_only.most_common(limit)),
         file_only_count=sum(file_only.values()),parser_issues=len(failures),issues=failures[:limit],
         extracted_calls=sum(calls.values()),resolution=dict(calls),

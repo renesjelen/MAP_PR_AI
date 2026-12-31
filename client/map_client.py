@@ -8,7 +8,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-from reading import ReadingClient
+if __package__:
+    from .reading import ReadingClient
+else:
+    from reading import ReadingClient
 
 
 def source_hint(query, error):

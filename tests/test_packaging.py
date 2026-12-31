@@ -158,8 +158,11 @@ def test_mcp_protocol_lists_tools_and_answers_ping(server):
     init = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, server)
     assert init["result"]["serverInfo"]["name"] == "projectmap"
     names = {t["name"] for t in mcp_server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, server)["result"]["tools"]}
-    assert names == {"search", "symbol", "file", "callers", "callees", "neighbors", "impact", "stats", "coverage",
-                     "context_many", "get_symbol_source", "trace_flow", "detect_changes", "task_context"}
+    baseline = {"search", "symbol", "file", "callers", "callees", "neighbors", "impact", "stats", "coverage",
+                "context_many", "get_symbol_source", "trace_flow", "detect_changes", "task_context"}
+    # Preserve the exact old core catalog and explicitly allow the new
+    # evidence-first navigation tool. Do not mask an accidental removal/addition.
+    assert names == baseline | {"explore"}
     assert mcp_server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}, server) is None
     assert mcp_server.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}, server)["error"]["code"] == -32601
     bad = mcp_server.handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}}, server)

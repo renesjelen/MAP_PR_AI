@@ -16,8 +16,15 @@ def _present(row, count, budget):
         return wire(row)
     start, stop = row["span"]
     title = f"{row['path']}:{start}-{stop}"
-    if row.get("via"):
+    if row.get("at"):
         title = " -> ".join([row["at"], *row["via"], title])
+    if row.get("call_site"):
+        r,a,b = row["call_site"]["utf16"]
+        title += f" [use {r}:{a}-{b} UTF16]"
+    if row.get("observed"):
+        title += " [observed " + row["observed"]["receiver"] + "]"
+    if row.get("scip"):
+        title += " [SCIP " + row["scip"]["status"] + "]"
     if not row["partial"]:
         text = title + "\n" + "\n".join(line for _, line in row["lines"])
     else:
@@ -45,6 +52,8 @@ class CompactSource:
     def __call__(self, graph, args):
         if "since" in args:
             raise ValueError("Для ручного since запустите обычный MCP")
+        if args.get("receiver") == "?":
+            return self.handler(graph, args)
         if args.get("with_revision"):
             self.receipts.clear()
             self.scope = None
@@ -56,7 +65,7 @@ class CompactSource:
             self.scope = scope
         if "at" not in args and OPTIONS.keys().isdisjoint(args):
             return self.handler(graph, args)
-        key = stamp([args["query"], args.get("at")])
+        key = stamp([args["query"], args.get("at"), args.get("at_utf16"), args.get("receiver")])
         request = dict(args)
         if session and key in self.receipts:
             request["since"] = self.receipts.pop(key)
@@ -76,7 +85,7 @@ def enable(server):
     tools = []
     for name, description, props in server.TOOLS:
         if name == "get_symbol_source":
-            description = ("Для импорта Python at=файл.py:строка вызова, query как в коде без скобок. focus — буквальное совпадение, radius — соседи. "
+            description = ("Для импорта Python или SCIP at=файл.py:строка вызова, query как в коде без скобок. receiver=? — классы из журнала, полное имя — наблюдавшийся переход. focus — буквальное совпадение, radius — соседи. "
                            "max_tokens ограничивает выборку. Только если храните предыдущие ответы, "
                            "укажите уникальную session для исключения повторов. Без неё чтение заново. with_revision — JSON без session.")
             props = {k:v for k,v in props.items() if k != "since"}

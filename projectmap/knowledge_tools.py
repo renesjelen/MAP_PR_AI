@@ -50,7 +50,21 @@ def page(items,args):
                 next_offset=start+limit if start+limit<len(items) else None)
 
 
-def lookup(root,args):
+def lookup(root,args,g=None):
+    if args.get("mode")=="annotations":
+        if g is None:raise ValueError("Annotation view requires a current verified graph")
+        require_graph(g)
+        from .freshness import verify
+        if not verify(root).get("ok"):raise ValueError("Annotation view is stale; update first")
+        records=g.data.get("row_annotations",[])
+        q=args.get("query","").casefold().strip().split()
+        rows=[r for r in records if all(t in " ".join((r["id"],r["key"],r["text"],r["reason"])).casefold() for t in q)]
+        from .scope import authority
+        source='active_pinned_source_excerpt' if authority(root) is not None else 'verified_annotation_ledger'
+        return dict(read_from=source,summary={"annotations":len(records),
+            "unresolved":sum(r["status"]=="unresolved" for r in records),"enforced":False,
+            "note":"Exact pinned active source excerpt; unproved authored prose withheld" if source=='active_pinned_source_excerpt' else "Unresolved prior identity is not current source proof"},
+            **page(rows,args))
     cfg=load_config(root)
     data=collect(root,cfg,tracked_files(root,config=cfg))
     mode=args.get('mode','all')

@@ -34,7 +34,7 @@ TOOLS: list[tuple[str, str, dict[str, Any]]] = [
     ("neighbors", "Окрестность узла в графе: кто связан с ним на глубине 1–3.",
      {"query": {"type": "string"}, "depth": {"type": "integer", "default": 1}, "direction": {"type": "string", "enum": ["both", "in", "out"], "default": "both"}}),
     ("impact", "Что заденет правка файла: файлы, которые зависят от него напрямую и через цепочку (глубина 1–4), и тесты на него.",
-     {"query": {"type": "string"}, "depth": {"type": "integer", "default": 2}}),
+     {"query": {"type": "string"}, "depth": {"type": "integer", "default": 2}, "runtime_evidence": {"type": "boolean", "default": False}, "routes":{"type":"boolean","default":False}}),
     ("stats", "Сводка по карте: узлы и связи по видам, подсистемы, группы связности, хабы, файлы не на своём месте.", {}),
     ("coverage", "Охват карты по слоям: какая доля проекта описана в графе и что пропущено.", {}),
 ]
@@ -51,6 +51,18 @@ class Graph:
             self.reload()
 
     def reload(self) -> None:
+        from .scope import authority
+        from .config import load_config_public
+        from .freshness import local, RECEIPT, PRIMARY_PENDING, metadata
+        from .scope import stamp
+        cfg=load_config_public(self.root)
+        scope=authority(self.root,cfg)
+        if scope is not None:
+            if self.path != local(self.root,cfg.graph) or not self.path.is_file() or local(self.root,PRIMARY_PENDING).is_file():
+                raise ValueError('Active scope requires a sealed canonical map; update first')
+            saved=json.loads(local(self.root,RECEIPT).read_text('utf8'))
+            if saved.get('authority') != stamp(scope) or saved.get('metadata') != metadata(self.root):
+                raise ValueError('Active scope requires a current receipt; update first')
         if not self.path.is_file():
             self._build()
         stat = self.path.stat()
@@ -68,6 +80,65 @@ class Graph:
             self.inc.setdefault(e["to"], []).append(e)
             if e["rel"] in ("defines","declares") and e["from"] in self.owner:
                 self.owner[e["to"]] = self.owner[e["from"]]
+
+    def scope_stamp(self):
+        """Recheck local visibility, not only graph mtime, before and after a call.
+
+        A release manifest is mutable. An older client must never query its prior
+        view after an actual narrowing or a change of the selectable profiles.
+        Ordinary deleted source files remain available to regression planning.
+        """
+        from .freshness import metadata, CONFIG_PATH, MODEL, PRIMARY_PENDING, local
+        if local(self.root,PRIMARY_PENDING).is_file():
+            raise ValueError('Primary update is incomplete; retry update first.')
+        from .config import load_config_public, private
+        from .context import tracked_files
+        cfg=load_config_public(self.root)
+        from .scope import authority, stamp
+        from .freshness import RECEIPT, outputs, receipt, digest_or_none
+        scope=authority(self.root,cfg)
+        if scope is not None:
+            if self.path != local(self.root,cfg.graph) or self.data.get('source',{}).get('authority') != stamp(scope):
+                raise ValueError('Active scope requires a sealed canonical map; update first')
+            current=json.loads(local(self.root,RECEIPT).read_text('utf8'))
+            artifacts=outputs(self.root,cfg)
+            if current != receipt(self.root,cfg,artifacts) or not all(artifacts.values()):
+                raise ValueError('Active scope receipt is stale; update first')
+            files={n['path']:n.get('content_sha256') for n in self.data['nodes'] if n['kind']=='file'}
+            if files != scope.pins:
+                raise ValueError('Active scope inventory differs; update first')
+        old = self.data.get('source', {}).get('metadata')
+        if not isinstance(old, dict):
+            return None  # legacy/test graph without content snapshot metadata
+        now = metadata(self.root)
+        tracked = set(tracked_files(self.root, config=cfg))
+        old_paths = {n['path'] for n in self.data['nodes'] if n['kind']=='file'}
+        changed_config = old.get(CONFIG_PATH) != now.get(CONFIG_PATH)
+        changed_profile = old.get(MODEL) != now.get(MODEL)
+        hidden = old_paths-tracked
+        if changed_profile or any(changed_config or private(path) or (self.root/path).exists()
+                                  for path in hidden):
+            raise ValueError('Access scope changed; update the map before a new query.')
+        return (now.get(CONFIG_PATH), now.get(MODEL), frozenset(tracked))
+
+    def guarded(self, fn, args, *, workflow=False):
+        from .freshness import PRIMARY_PENDING,local
+        if local(self.root,PRIMARY_PENDING).is_file():
+            raise ValueError('Primary update is incomplete; retry update first.')
+        from .config import public_config_failure, PUBLIC_CONFIG_EXCEPTIONS
+        try:
+            if not workflow or self.path.is_file():
+                self.reload()
+            before = self.scope_stamp()
+            text = fn(self, args)
+            if before != self.scope_stamp():
+                raise ValueError('Access scope changed; repeat after update.')
+            return text
+        except PUBLIC_CONFIG_EXCEPTIONS as exc:
+            public=public_config_failure(self.root,exc)
+            if public is not exc:
+                raise public from None
+            raise
 
     def _build(self) -> None:
         from projectmap.cli import build_and_write
@@ -209,7 +280,31 @@ def tool_neighbors(g: Graph, a: dict) -> str:
     return "\n".join(lines)
 
 
+def _impact_scope(g: Graph):
+    """Use the guarded, current path scope before resolving or traversing refs."""
+    from .config import load_config_public
+    from .context import tracked_files
+    from .freshness import MODEL, metadata
+    from .release import read_model, scoped_graph
+    cfg = load_config_public(g.root)
+    paths = set(tracked_files(g.root, config=cfg))
+    journeys = getattr(g, 'profile_journeys', {})
+    if metadata(g.root).get(MODEL):
+        # Portable explicit-profile views can already be narrowed. Validate
+        # release declarations against the canonical graph before intersecting.
+        full = Graph(g.root, g.path) if hasattr(g, 'profile_paths') else g
+        model = read_model(g.root, full.data, check_disk=False)
+        active = model['profiles'][model['active']]
+        paths &= set(active['pins'])
+        if not hasattr(g, 'profile_paths'):
+            journeys = active.get('journeys', {})
+    if hasattr(g, 'profile_paths'):
+        paths &= set(g.profile_paths)
+    return scoped_graph(g, {'pins': paths, 'journeys': journeys})
+
 def tool_impact(g: Graph, a: dict) -> str:
+    original = g
+    g = _impact_scope(g)
     n = g.one(str(a.get("query", "")), ("file",))
     if not n:
         return "файл не найден"
@@ -238,10 +333,16 @@ def tool_impact(g: Graph, a: dict) -> str:
     if hasattr(g,'profile_journeys'):
         paths = {g.nodes[f]['path'] for f in seen}
         for rid, route in g.profile_journeys.items():
-            if any(step.split('::',1)[0] in paths for step in route['steps']):
-                lines.append('объявленный маршрут ' + rid + ': ' + ', '.join(route['tests']))
-                covering = sorted(set(covering).union(route['tests']))
+            if all(step.split('::',1)[0] in g.profile_paths for step in route['steps']) and any(step.split('::',1)[0] in paths for step in route['steps']) and any(t in g.profile_paths for t in route['tests']):
+                lines.append('объявленный маршрут ' + rid + ': ' + ', '.join(t for t in route['tests'] if t in g.profile_paths))
+                covering = sorted(set(covering).union(t for t in route['tests'] if t in g.profile_paths))
     lines.append("тесты, которые стоит прогнать: " + (", ".join(covering[:15]) or "не найдено"))
+    if a.get("routes"):
+        from .route_context import impact_routes
+        lines.extend(impact_routes(g,n['id'],depth))
+    if a.get("runtime_evidence"):
+        from .coverage_ledger import render_projection
+        lines.append("Runtime evidence (static suggestions above are inferred): " + render_projection(original, {g.nodes[f]["path"] for f in seen}))
     return "\n".join(lines)
 
 
@@ -283,7 +384,7 @@ CAPS_META = "io.modelcontextprotocol/clientCapabilities"
 INFO_META = "io.modelcontextprotocol/serverInfo"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = ("Начните с task_context или context_many. ? = связь по имени. "
-                "Проверьте код через get_symbol_source.")
+                "Проверьте код через get_symbol_source. Карта читает сохранённые файлы на диске; несохранённые буферы редактора недоступны.")
 
 
 def error(mid, code, message, **data):
@@ -307,7 +408,7 @@ def _valid(value, spec):
     return True
 
 
-def handle(message: dict, graph: Graph) -> dict | None:
+def handle(message: dict, graph: Graph, *, compact_catalog=False) -> dict | None:
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
         return error(None, -32600, "Invalid Request")
     method, mid, params = message["method"], message.get("id"), message.get("params", {})
@@ -330,32 +431,68 @@ def handle(message: dict, graph: Graph) -> dict | None:
             return error(mid, -32602, "Missing clientCapabilities")
     # Legacy clients may initialize. No negotiated state leaks between requests.
     result = {}
+    if compact_catalog:
+        from . import compact_catalog as catalog
+    instructions = catalog.INSTRUCTIONS if compact_catalog else INSTRUCTIONS
     if method == "initialize" and not modern:
         requested = params.get("protocolVersion")
         result.update(protocolVersion=requested if requested in LEGACY else LEGACY[0],
-                      capabilities={"tools": {}}, serverInfo=info, instructions=INSTRUCTIONS)
+                      capabilities={"tools": {}}, serverInfo=info, instructions=instructions)
     elif method == "server/discover":
-        result.update(supportedVersions=[PROTOCOL], capabilities={"tools": {}}, instructions=INSTRUCTIONS)
+        result.update(supportedVersions=[PROTOCOL], capabilities={"tools": {}}, instructions=instructions)
     elif method == "tools/list":
-        result["tools"] = tool_schemas()
+        result["tools"] = catalog.schemas(tool_schemas()) if compact_catalog else tool_schemas()
     elif method == "tools/call":
         name = params.get("name")
         args = params.get("arguments", {})
-        if not isinstance(name, str) or name not in HANDLERS:
+        # Gate native names at the public compact surface, not within the original dispatcher.
+        # Invoke merely unwraps one exact native call, which then goes through the same
+        # validation, handler flags, graph scope/path guards and error formatting.
+        native = tool_schemas()
+        native_names = {s["name"] for s in native}
+        metadata_reply = None
+        if compact_catalog and isinstance(name, str):
+            if name in catalog.WRAPPERS:
+                if not catalog.valid_wrapper(name, args, native, _valid):
+                    return error(mid, -32602, "Invalid tool arguments")
+                if name == catalog.SEARCH:
+                    metadata_reply = catalog.search(native, args["query"], args.get("offset", 0))
+                elif name == catalog.SCHEMA:
+                    metadata_reply = next((s for s in native if s["name"] == args["name"]), None)
+                    if metadata_reply is None:
+                        name = None
+                else:
+                    name, args = args["name"], args["arguments"]
+                    if name in catalog.WRAPPERS:
+                        return error(mid, -32602, "Recursive wrapper invocation is unavailable")
+            elif name not in catalog.DIRECT:
+                name = None
+        if metadata_reply is not None:
+            result.update(content=[{"type": "text", "text": catalog.payload(metadata_reply)}], isError=False)
+        elif not isinstance(name, str) or name not in HANDLERS or (compact_catalog and name not in native_names):
             if modern:
                 return error(mid, -32602, "Unknown tool")
             result.update(content=[{"type": "text", "text": "Неизвестный инструмент"}], isError=True)
         else:
-            schema = next(t["inputSchema"] for t in tool_schemas() if t["name"] == name)
+            schema = next(t["inputSchema"] for t in native if t["name"] == name)
             if (not isinstance(args, dict) or any(k not in args for k in schema["required"])
                     or any(not _valid(v, schema["properties"].get(k, {})) for k, v in args.items())):
                 return error(mid, -32602, "Invalid tool arguments")
             try:
-                if not getattr(HANDLERS[name], 'workflow_read', False):
-                    graph.reload()
-                text = HANDLERS[name](graph, args)
+                handler = HANDLERS[name]
+                from .scope import guard_call
+                def invoke():
+                    if getattr(handler,'independent_read',False):
+                        return handler(graph,args)
+                    return graph.guarded(handler,args,workflow=getattr(handler,'workflow_read',False))
+                text = guard_call(graph.root,name,args,handler,invoke)
                 result.update(content=[{"type": "text", "text": text}], isError=False)
             except Exception as exc:
+                from .config import public_config_failure
+                exc=public_config_failure(graph.root,exc)
+                from .scope import MODEL
+                if (graph.root/MODEL).exists():
+                    exc=ValueError('Active-scope query unavailable; verify the current map and requested authority')
                 result.update(content=[{"type": "text", "text": f"Ошибка: {exc}"}], isError=True)
     elif method != "ping":
         return error(mid, -32601, "Method not found")
@@ -366,7 +503,7 @@ def handle(message: dict, graph: Graph) -> dict | None:
     return {"jsonrpc": "2.0", "id": mid, "result": result}
 
 
-def serve(root: Path, graph_path: Path) -> int:
+def serve(root: Path, graph_path: Path, *, compact_catalog=False) -> int:
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8")
@@ -382,7 +519,7 @@ def serve(root: Path, graph_path: Path) -> int:
         except json.JSONDecodeError:
             reply = error(None, -32700, "Parse error")
         else:
-            reply = handle(message, graph)
+            reply = handle(message, graph, compact_catalog=compact_catalog)
         if reply is not None:
             sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
             sys.stdout.flush()

@@ -20,6 +20,14 @@ FILE_LINK_RELATIONS = {"calls", "calls_ref", "imports", "inherits", "runs", "ref
 
 def tracked_files(root: Path, *, config=None) -> list[str]:
     """Include new Git files. Apply exclusions before filesystem probes when indexing."""
+    from .scope import authority
+    scope = authority(root, config)
+    if scope is not None:
+        # Do not enumerate, resolve, stat or read inactive files. Exact allowed
+        # pins are the bounded source inventory; canonical config still applies.
+        base = root.resolve()
+        return sorted(p for p in scope.pins if (config is None or not config.is_ignored(p))
+                      and (base/p).resolve() == base/p and (base/p).is_file())
     try:
         out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, check=True).stdout
         names = [p for p in out.decode("utf-8").split("\0") if p]

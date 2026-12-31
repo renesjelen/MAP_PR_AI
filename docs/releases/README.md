@@ -1,3 +1,5 @@
+# Current preview / Текущий выпуск: [1.0.0-rc6 (EN)](1.0.0-rc6.en.md) · [RU](1.0.0-rc6.ru.md)
+
 # Release archive / Архив версий
 
 [English changelog](../../CHANGELOG.md) · [История версий](../../CHANGELOG.ru.md)

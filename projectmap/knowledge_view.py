@@ -8,6 +8,19 @@ def index(graph):
     nodes={n['id']:n for n in graph.get('nodes',[])}
     out,inc=adjacency(graph)
     result=[]
+    for annotation in graph.get("row_annotations",[]):
+        bound=annotation["status"]=="bound"
+        paths=annotation["anchor"]["paths"]
+        item=dict(kind="annotation",title=annotation["text"],key=annotation["id"],
+            path=paths[0] if bound and paths else None,state=annotation["status"],
+            links=["prior identity: "+annotation["section"]+":"+annotation["key"],
+                   "reason: "+annotation["reason"],"source paths: "+", ".join(paths)])
+        proof=annotation.get('scope_source_proof')
+        if proof:
+            item.update(source=proof['source'],line=proof['line'])
+            item['links'].extend(['source SHA256: '+proof['source_sha256'],
+                                  'active declaration: '+proof['declaration']])
+        result.append(item)
     grouped=defaultdict(list)
     for e in data.get('links',[]):
         grouped[e['from']].append(e['relation']+' → '+e['to'])
@@ -67,7 +80,7 @@ def sections(graph):
         lines.append('- '+md(src['role'])+' · '+md(src['path']))
     for kind,name in [('subsystem','Подсистемы и основания'),('entry','Запуск по исходникам'),('route','Маршруты и права'),('table','Таблицы'),('ui','Элементы интерфейса'),
                       ('concept','Понятия из манифеста'),('invariant','Инварианты из документов'),
-                      ('decision','Решения из документов'),('inventory','Состав стенда')]:
+                      ('decision','Решения из документов'),('annotation','Сохранённые описания и нерешённые привязки'),('inventory','Состав стенда')]:
         rows=[n for n in model['items'] if n['kind']==kind]
         if not rows:continue
         lines+=['','### '+name,'','| Объект | Источник | Связи и признаки |','|---|---|---|']

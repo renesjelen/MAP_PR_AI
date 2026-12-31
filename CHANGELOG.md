@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc6 — Public Preview (2026-12-31)
+
+Integrated candidate, source-only release; see [RC6 notes](docs/releases/1.0.0-rc6.en.md). Full regression and independent acceptance pending.
+
 [Русский](CHANGELOG.ru.md) · [Release archive](docs/releases/)
 
 The current source candidate is **0.19.0**. Intermediate reports are archived; dates/numbers are scoped to their original experiments, not advertised as public releases.

@@ -1,3 +1,5 @@
+> Historical reference from earlier releases. For the source-only RC6 preview use [Quick start](docs/QUICKSTART.md) / [Быстрый старт](docs/QUICKSTART.ru.md). The portable runtime is not included.
+
 # Справочник ядра projectmap
 
 В этой сборке используйте `map.cmd` вместо `projectmap`. Установка и MCP описаны в [README.md](README.md). Публичные чаты из раздела chat попадут в карту. Для закрытого журнала применяйте note и sync.

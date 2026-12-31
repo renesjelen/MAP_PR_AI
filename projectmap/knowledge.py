@@ -197,6 +197,8 @@ def _commands(text,source,files):
 
 
 def collect(root,cfg,paths,*,reference_paths=None):
+    from .scope import config as scoped_config
+    cfg=scoped_config(root,cfg)
     files=set(paths)
     settings=getattr(cfg,'knowledge',{})
     sources,issues=[],[]

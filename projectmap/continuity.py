@@ -6,8 +6,11 @@ from .context import tracked_files,load_graph
 from .freshness import local,sha,metadata,atomic_text,digest_or_none
 from .release import require,valid_sha
 
-def inputs(root,cfg):
-    return dict(files={p:sha(local(root,p)) for p in tracked_files(root,config=cfg)},metadata=metadata(root))
+def inputs(root,cfg,priority=None):
+    paths = tracked_files(root,config=cfg)
+    if priority:
+        paths.sort(key=lambda p: p not in priority)
+    return dict(files={p:sha(local(root,p)) for p in paths},metadata=metadata(root))
 
 def delta(old,now):
     if old is None:return None
@@ -28,28 +31,61 @@ def compact(changes,limit=20):
                 truncated=any(len(v)>limit for v in changes.values()))
 
 def authored_map(root,cfg,state):
-    """Fingerprint the text and accepted descriptions preserved by render_document."""
-    from .scaffold import _blocks,parse_descriptions,is_unfinished
+    """Fingerprint authored prose, not generated annotation location/status."""
+    from .scaffold import _blocks,ANNOTATIONS_HEADING
+    from . import row_annotations as annotations
+    from .freshness import RECEIPT,PRIMARY_PENDING
+    from .schema import validate_graph
     from hashlib import sha256
     path=local(root,(cfg.map_files or ['docs/PROJECT-MAP.md'])[0])
     rel=path.relative_to(root).as_posix()
     if rel not in state['files']:return None
     content=path.read_bytes()
-    require(sha256(content).hexdigest()==state['files'][rel],'Карта изменилась во время чтения')
-    try:text=content.decode('utf8').replace('\r\n','\n')
-    except UnicodeError:return None
-    blocks=_blocks(text)
-    if not blocks:return None
-    descriptions=parse_descriptions(text)
-    keep=[(section,key,value) for section,rows in descriptions.items()
-          for key,value in rows.items() if not is_unfinished(value)]
-    parts=[]
-    last=0
-    for name,(start,end) in sorted(blocks.items(),key=lambda row:row[1][0]):
-        if start<last:return None
-        parts.append((text[last:start],name))
-        last=end
-    return dict(path=rel,sha256=worklog.digest([parts,text[last:],sorted(keep)]))
+    require(sha256(content).hexdigest()==state['files'][rel],'Map changed during fingerprinting')
+    # Never silently degrade an unsealed/corrupted ledger to the same semantic
+    # fingerprint. A subsequent repair/update must not revive stale evidence.
+    fallback=dict(path=rel,sha256=worklog.digest(['unverified_map',state['files'][rel]]))
+    try:
+        text=content.decode('utf8').replace('\r\n','\n')
+        graph_path=local(root,cfg.graph)
+        ledger=local(root,annotations.LEDGER)
+        receipt_path=local(root,RECEIPT)
+        if local(root,PRIMARY_PENDING).is_file():return fallback
+        proof=receipt_path.read_bytes()
+        artifacts=json.loads(proof)['artifacts']
+        graph_digest=sha(graph_path)
+        ledger_digest=sha(ledger)
+        if artifacts.get(str(cfg.graph))!=graph_digest or artifacts.get(annotations.LEDGER)!=ledger_digest:
+            return fallback
+        graph=load_graph(graph_path)
+        if not isinstance(graph,dict) or any(p.severity=='error' for p in validate_graph(graph)):
+            return fallback
+        records=annotations.load(ledger)
+        keep=annotations.authored_projection(records,graph,cfg,root,text,state['files'],
+                                             annotations.active_profile_pins(root,graph))
+        # The renderer may add or remove this derived display on relocation;
+        # its exact generated title is not user-authored prose.
+        span=_blocks(text).get('annotations')
+        if span:
+            start,end=span
+            if text[:start].endswith(ANNOTATIONS_HEADING):start-=len(ANNOTATIONS_HEADING)
+            text=text[:start]+text[end:]
+        blocks=_blocks(text)
+        if not blocks:return fallback
+        parts=[]
+        last=0
+        for name,(start,end) in sorted(blocks.items(),key=lambda row:row[1][0]):
+            if start<last:return fallback
+            parts.append((text[last:start],name))
+            last=end
+        if sha(graph_path)!=graph_digest or sha(ledger)!=ledger_digest or receipt_path.read_bytes()!=proof:
+            return fallback
+        if sha(path)!=state['files'][rel] or local(root,PRIMARY_PENDING).is_file():
+            return fallback
+        return dict(path=rel,sha256=worklog.digest(['semantic_annotations_v1',parts,text[last:],keep]))
+    except (ValueError,TypeError,KeyError,OSError,UnicodeError):
+        return fallback
+
 
 def source_delta(old,now,authored):
     """Classify a verified refresh separately. Unknown or changed text stays modified."""
@@ -140,15 +176,20 @@ def resume(root,request=None,health=None,short=False,offset=0,limit=25,*,profile
     state['since_index']=compact(changes)
     rows={kind:worklog.latest(root,task,kind) if task else None for kind in ('plan','review','handoff')}
     plan,review,handoff=rows['plan'],rows['review'],rows['handoff']
+    worklog.require_visible_history(root,rows.values(),cfg=cfg,visible=now['files'])
     latest=max((v for v in rows.values() if v),key=lambda e:e['at'],default=None)
-    authored=authored_map(root,cfg,now) if latest and health.get('ok') else None
+    authored=authored_map(root,cfg,now) if latest else None
     if latest:
         last=previous(root,latest)
         state['checkpoint']=dict(at=latest['at'],kind=latest['kind'],fingerprint=latest.get('inputs'),
                                  changes=changes_after(last,now,authored))
+    if latest:
+        from .transfer import resume_index
+        state['transfer_index']=resume_index(rows,now['files'],cfg)
     if handoff:
         state['handoff']={k:handoff['data'].get(k) for k in ('summary','next','paths','blockers')}
         state['handoff']['at']=handoff['at']
+        state['handoff']['digest']=worklog.digest(handoff)
         state['handoff']['since']=changes_after(previous(root,handoff),now,authored)
         state['handoff']['advisory']=True
     stage,next_tool='unplanned','task_prepare' if health['ok'] else 'project_health'
@@ -180,7 +221,7 @@ def resume(root,request=None,health=None,short=False,offset=0,limit=25,*,profile
             required,statuses=status['required'],status['statuses']
             proof=review['data']
             diff=proof.get('regression',{}).get('behavior',{})
-            state['review']=dict(digest=worklog.digest(review),at=review['at'],result=status['result'],
+            state['review']=dict(log_receipts=status['log_receipts'],digest=worklog.digest(review),at=review['at'],result=status['result'],
                  blockers=status['blockers'],checks=status['statuses'],required=status['required'],
                  behavior_count=diff.get('changed'),behavior=diff.get('changes',[])[:5 if short else 50])
             if 'different_sources' in status['blockers'] or 'different_plan' in status['blockers']:
@@ -210,6 +251,25 @@ def resume(root,request=None,health=None,short=False,offset=0,limit=25,*,profile
     state['change_context']=build(root,profile if profile is not None else policy(root),actual,
                                  basis=basis,planned=planned,required=required,statuses=statuses,
                                  **(context_page or {'limit':5 if short else 10}))
+    outside=edits(actual)-set(planned) if planned is not None else set()
+    if outside:
+        recorded=bool(review and 'different_sources' not in state['review']['blockers']
+                      and 'different_plan' not in state['review']['blockers']
+                      and set(review['data'].get('outside_plan',[]))==outside
+                      and worklog.scope_decisions_valid(outside,review['data'].get('scope_decisions')))
+        ctx=state['change_context']
+        ctx['scope_review']=dict(status='recorded' if recorded else 'required',
+                                 total=len(outside),unresolved=0 if recorded else len(outside))
+        if not recorded:
+            config_changed=bool((changes or {}).get('configuration'))
+            safe=state.get('baseline_available') and not config_changed
+            stage,next_tool='scope_review_required',('change_review' if safe else
+                                    'project_health' if config_changed else 'change_context')
+            note=(worklog.SCOPE_REVIEW_ACTION
+                  if safe else 'Unresolved outside-plan edits and changed baseline/configuration. Inspect change_context '
+                  'and project_health before update or tests. Reconcile or restore the original basis, or start a new '
+                  'task with an explicitly reconciled scope; do not overwrite the old task or treat it as complete.')
+            ctx.update(next_tool=next_tool,action=note)
     if task and any(worklog.latest(root,task,k)!=v for k,v in rows.items()):
         raise ValueError('Записи задачи изменились. Повторите запрос.')
     if digest_or_none(graph_path)!=index_digest or (task and inputs(root,cfg)!=now):

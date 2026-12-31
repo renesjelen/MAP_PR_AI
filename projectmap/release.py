@@ -53,6 +53,11 @@ def read_model(root, graph, *, check_disk=False):
     profiles = model.get('profiles')
     require(isinstance(profiles, dict) and words(model.get('active')) and model['active'] in profiles,
             'Неизвестный активный профиль')
+    from .scope import authority, stamp
+    from .config import load_config
+    scope = authority(root, load_config(root))
+    require(scope is not None and graph.get('source',{}).get('authority') == stamp(scope),
+            'Release graph authority is stale; update first')
     files = {n['path']: n for n in graph['nodes'] if n['kind'] == 'file'}
     symbols = {n['id'][4:]: n for n in graph['nodes'] if n['kind'] == 'symbol'}
     checked = {}
@@ -62,13 +67,19 @@ def read_model(root, graph, *, check_disk=False):
         pins = profile.get('pins')
         require(isinstance(pins, dict) and pins, f'Нет пинов в {name}')
         for path, digest in pins.items():
-            require(path in files and not private(path) and valid_sha(digest),
-                    f'{name}: нет индексируемого файла или SHA-256 {path}')
-            require(files[path].get('content_sha256') == digest.lower(), f'{name}: SHA-256 расходится с индексом {path}')
+            require(not private(path) and valid_sha(digest), 'Invalid release pin')
+            if name != model['active']:
+                continue  # inactive declaration is syntactic, never current disk proof
+            require(path in files, f'Active profile pin is missing: {path}')
+            require(files[path].get('content_sha256') == digest.lower(), f'Active profile digest differs: {path}')
             if check_disk:
                 if path not in checked:
                     checked[path] = sha(local(root, path))
-                require(checked[path] == digest.lower(), f'{name}: исходник изменён {path}')
+                require(checked[path] == digest.lower(), f'Active profile source differs: {path}')
+        for field in ('annotation_sources','workflow_sources'):
+            source_declarations=profile.get(field,[])
+            require(isinstance(source_declarations,list) and all(isinstance(p,str) and p in pins for p in source_declarations) and
+                    len(set(source_declarations))==len(source_declarations), 'Invalid scoped source declaration')
         routes = profile.get('journeys', {})
         require(isinstance(routes, dict), f'{name}: journeys должен быть объектом')
         mandatory = profile.get('mandatory_journeys', [])
@@ -87,7 +98,10 @@ def read_model(root, graph, *, check_disk=False):
                 require(strings(route['files']) and all(p in pins for p in route['files']),
                         f'{label}: дополнительный файл вне пинов')
             for q in route['steps']:
-                require(q in symbols and symbols[q]['path'] in pins, f'{label}: не найден закреплённый символ {q}')
+                rel, sep, qual = q.partition('::')
+                require(bool(sep and qual) and rel in pins, 'Invalid release step declaration')
+                if name == model['active']:
+                    require(q in symbols and symbols[q]['path'] in pins, f'Active profile step missing: {q}')
             for path in route['tests']:
                 require(path in pins, f'{label}: тест вне пинов {path}')
             contract = route.get('contract')
@@ -103,6 +117,13 @@ def read_model(root, graph, *, check_disk=False):
             require(isinstance(ids, list) and all(words(k) and k in routes for k in ids)
                     and type(check.get('required', False)) is bool and (ids or check.get('required')),
                     f'{label}: укажите journeys или обязательную проверку')
+            if 'nodeid' in check:
+                node=check['nodeid']
+                qual=node.partition('::')[2] if isinstance(node,str) else ''
+                require(isinstance(node,str) and '::' in node and node.partition('::')[0]==check.get('test') and
+                        re.fullmatch(r'[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:\[[A-Za-z0-9_.-]+\])?',qual) and
+                        check['entrypoint']!='manual' and len(node)<=500,
+                        'Invalid exact declared test node')
             if check['entrypoint'] == 'manual':
                 require('test' not in check, f'{label}: ручная проверка не имеет скрипта')
             else:
@@ -115,8 +136,8 @@ def read_model(root, graph, *, check_disk=False):
 def selected(g, args):
     model = read_model(g.root, g.data, check_disk=True)
     name = args.get('profile', model['active'])
-    if name not in model['profiles']:
-        raise ValueError('Неизвестный профиль ' + str(name))
+    if name != model['active']:
+        raise ValueError('Requested profile is unavailable in active authority')
     return name, model['profiles'][name]
 
 
@@ -142,6 +163,8 @@ def scoped_graph(g, profile):
             bound.inc.setdefault(b, []).append(edge)
             bound.out.setdefault(a, []).append(edge)
     bound.data = {**g.data, 'nodes': list(bound.nodes.values()), 'edges': edges}
+    if 'row_annotations' in bound.data:
+        bound.data['row_annotations']=[r for r in bound.data['row_annotations'] if r['anchor']['paths'] and set(r['anchor']['paths'])<=set(paths)]
     bound.profile_paths = set(paths)
     bound.profile_journeys = profile.get('journeys', {})
     return bound

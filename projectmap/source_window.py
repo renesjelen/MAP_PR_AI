@@ -81,7 +81,7 @@ def _seen(scope, token, size):
     return seen, False
 
 
-def excerpt(g, node, args, body, first, *, document=None, via=None):
+def excerpt(g, node, args, body, first, *, document=None, via=None, scip=None, observed=None, call_site=None):
     for key, spec in OPTIONS.items():
         if key not in args:
             continue
@@ -109,6 +109,12 @@ def excerpt(g, node, args, body, first, *, document=None, via=None):
     scope = stamp([str(g.root.resolve()), args.get("profile"), args.get("session"),
                    node["id"], path, first, node.get("span"), len(lines),
                    g.nodes["file:" + path]["text_sha256"]])
+    if observed:
+        scope = stamp([scope, args["at"], args["query"], observed])
+    if scip:
+        scope = stamp([scope, args.get("at"), args["query"], scip])
+    if call_site:
+        scope = stamp([scope, call_site])
     seen, reset = _seen(scope, args.get("since"), len(lines))
     active = [(i, n) for i, n in enumerate(order) if i >= start and n not in seen]
     reused = len(order) - start - len(active)
@@ -116,6 +122,12 @@ def excerpt(g, node, args, body, first, *, document=None, via=None):
                 unit="bytes" if count("abc") == 3 else "o200k_base")
     if via is not None:
         base.update(at=args["at"], via=via)
+    if observed:
+        base["observed"] = observed
+    if scip:
+        base["scip"] = scip
+    if call_site:
+        base["call_site"] = call_site
     if args.get("with_revision"):
         require("since" not in args and "session" not in args,
                 "with_revision требует выдачи без серверной истории")
@@ -170,6 +182,21 @@ def excerpt(g, node, args, body, first, *, document=None, via=None):
             return text
         k = max(0, k - max(1, (size-limit)*k // size))
     text = render(0, blocked=bool(active))
-    if count(text) > limit:
-        return wire(dict(view="details_required", partial=True, reason="budget"))
+    local_definition = bool(call_site and call_site.get("binding_status") == "native_local_definition")
+    if count(text) > limit or (active and call_site and (via or observed or local_definition) and not args.get("expected_proof")):
+        # Discovery can prove a route even when a complete source receipt does
+        # not fit. Do not call it a delivered source excerpt. The continuation
+        # uses the original selector and proof binding on a larger explicit budget.
+        if call_site and (via or observed or local_definition) and not args.get("expected_proof"):
+            from .explore import graph_revision, proof_digest
+            full = dict(base, file_sha256=g.nodes["file:" + path]["text_sha256"])
+            route = dict(view="route", status="source_pending", reason="source_budget",
+                         route_basis="observed_dispatch" if observed else ("native_local_definition" if local_definition else "verified_import"),
+                         path=path, span=base["span"], call_utf16=call_site["utf16"],
+                         partial=True, expected_revision=graph_revision(g,check_disk=True,observed=bool(observed)),
+                         expected_proof=proof_digest(full), file_sha256=full["file_sha256"])
+            if count(wire(route)) <= limit:
+                return wire(route)
+        if count(text) > limit:
+            return wire(dict(view="details_required", partial=True, reason="budget"))
     return text

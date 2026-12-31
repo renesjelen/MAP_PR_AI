@@ -1,0 +1,168 @@
+{
+  "checksum": "5db5f3cc98bc9ee5bb6e495d0448c4e97bdce2f56565c9435b339343c9ea69c1",
+  "map_sha256": "049acd4e783c189cf5a3e6426619bc3134c0f5a86241cb9b3907f8275aa3ce0d",
+  "rows": [
+    {
+      "anchor": {
+        "hashes": {
+          "old/page.js": "b0bb3fcc9dd9e77fbd13c3b6c8468e698132e5acf844cb4f6cfc95edf3a12fc6"
+        },
+        "identity": "1f48e2127fa11b5c6d482f45edcb94a784ac180ab0dce559dabec0da5f83bd38",
+        "nodes": [
+          "file:old/page.js",
+          "sym:old/page.js::openList"
+        ],
+        "paths": [
+          "old/page.js"
+        ],
+        "proven": true
+      },
+      "key": "old/page.js",
+      "section": "modules",
+      "text_sha256": "dfdd1958bfdda7feefe026201c72c2052da55049df9a9308d939698599f70806"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          "src/api.py": "a8029c5df2c3d2f6e982d49462901e946602f6f443f4468715d8ae5e3d6f3eca"
+        },
+        "identity": "9ea03b8f37683449588e4e77dd9007e45cdfa78c1dfd3ae8616a563ddcaec6da",
+        "nodes": [
+          "file:src/api.py",
+          "sym:src/api.py::Catalog",
+          "sym:src/api.py::Catalog.list_items",
+          "sym:src/api.py::Catalog.routes"
+        ],
+        "paths": [
+          "src/api.py"
+        ],
+        "proven": true
+      },
+      "key": "src/api.py",
+      "section": "modules",
+      "text_sha256": "a9d4975e2f2752b1a2165514c0d827666691178c444ac5fdb7031df40ec7bbe7"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          "src/page.js": "1a30da454c0f92f85bc5ba192e4af1e7657949c3106f7862dde6c2f8efcc4ded"
+        },
+        "identity": "fa8236b7a7be45fca0b435773824c59eab9c3b4c7e27cbb668e25d4eacb04933",
+        "nodes": [
+          "file:src/page.js",
+          "sym:src/page.js::openList"
+        ],
+        "paths": [
+          "src/page.js"
+        ],
+        "proven": true
+      },
+      "key": "src/page.js",
+      "section": "modules",
+      "text_sha256": "116a5f779ff7e5788fba22d65f5d44417338c1d77bff981c4d759bce491a782d"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          "src/api.py": "a8029c5df2c3d2f6e982d49462901e946602f6f443f4468715d8ae5e3d6f3eca",
+          "src/page.js": "1a30da454c0f92f85bc5ba192e4af1e7657949c3106f7862dde6c2f8efcc4ded"
+        },
+        "identity": "5f79b12764671fca760e0c51b2fab17c94237d334b859ad5c28359480c0fa90a",
+        "nodes": [
+          "route:GET /items"
+        ],
+        "paths": [
+          "src/api.py",
+          "src/page.js"
+        ],
+        "proven": true
+      },
+      "key": "GET /items",
+      "section": "routes",
+      "text_sha256": "f434e9fc007253e7501e305a9946fd2d84575a938be3041c245fc1d2561b3e76"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          ".projectmap/config.yaml": "c81867a73c8aebdf6515b0f2809a5448f47f3bf217627d1290d1c4bc67363a17",
+          ".projectmap/release.json": "c8c338adbd8795da1cb0d8a48599bd9c4f830dd522fc5445036cc69201da030b"
+        },
+        "identity": "1fbf01eb4966c9364918aa855c436af523db6a5d4e9d836a6866881730bc30ec",
+        "nodes": [
+          "file:.projectmap/config.yaml",
+          "file:.projectmap/release.json"
+        ],
+        "paths": [
+          ".projectmap/config.yaml",
+          ".projectmap/release.json"
+        ],
+        "proven": true
+      },
+      "key": ".projectmap",
+      "section": "subsystems",
+      "text_sha256": "e7e246251a9968a542beea9beda2a055f42a396460bb86ee72f472924bedc194"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          "docs/PROJECT-MAP.md": "049acd4e783c189cf5a3e6426619bc3134c0f5a86241cb9b3907f8275aa3ce0d"
+        },
+        "identity": "4ef18b191bcf139e3520f9ec2c367d33596a2eaae4842f8c6d6e7ba3bc8acc53",
+        "nodes": [
+          "file:docs/PROJECT-MAP.md"
+        ],
+        "paths": [
+          "docs/PROJECT-MAP.md"
+        ],
+        "proven": true
+      },
+      "key": "docs",
+      "section": "subsystems",
+      "text_sha256": "3a9212d1a8cb212bbfa0caa47fa3134d7b6c8a81403205af345f0ed13cefad3d"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          "old/page.js": "b0bb3fcc9dd9e77fbd13c3b6c8468e698132e5acf844cb4f6cfc95edf3a12fc6"
+        },
+        "identity": "75e0a05f3b1d8a97b6ae1775e768160055d4a42e5842e73f8c9e1a94947cc289",
+        "nodes": [
+          "file:old/page.js"
+        ],
+        "paths": [
+          "old/page.js"
+        ],
+        "proven": true
+      },
+      "key": "old",
+      "section": "subsystems",
+      "text_sha256": "c1ec10136f29fdd69da1672c26f74d69a17b4dafdac244ac65eeb3d34b9cc728"
+    },
+    {
+      "anchor": {
+        "hashes": {
+          "src/api.py": "a8029c5df2c3d2f6e982d49462901e946602f6f443f4468715d8ae5e3d6f3eca",
+          "src/page.js": "1a30da454c0f92f85bc5ba192e4af1e7657949c3106f7862dde6c2f8efcc4ded",
+          "src/test_api.py": "a41b3732b1c47d3926b0f7acd7bab18293172aca9cabe639af4c3b5b6c966e3c"
+        },
+        "identity": "733b775270cbd7e63d4773d1a5c3c78e94cf28f5895fa15661dd9313028dcaf8",
+        "nodes": [
+          "file:src/api.py",
+          "file:src/page.js",
+          "file:src/test_api.py"
+        ],
+        "paths": [
+          "src/api.py",
+          "src/page.js",
+          "src/test_api.py"
+        ],
+        "proven": true
+      },
+      "key": "src",
+      "section": "subsystems",
+      "text_sha256": "8ef880c8ccc86cbe2a232ac045d95f555b65a134bcf290052bcdff94a2e26682"
+    }
+  ],
+  "schema": 2,
+  "scope_sha256": "1d63013cef8f063c967ae254dc94476013a87033b0666215258fd49b9cc2fb96"
+}

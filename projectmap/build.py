@@ -70,17 +70,28 @@ def _link_id_references(facts: dict[str, FileFacts], texts: dict[str, str], node
                         edges.add(ui, owner, "handled_by", number, how="id")
 
 
-def build_graph(root: Path, config: Config | None = None, *, history_limit: int = 500) -> dict[str, Any]:
+def build_graph(root: Path, config: Config | None = None, *, history_limit: int = 500, fact_cache=None) -> dict[str, Any]:
     config = config or Config()
     started = time.time()
     from . import __version__
     from .freshness import sha, metadata
     root = root.resolve()
+    from .scope import authority, config as scoped_config, stamp
+    scope = authority(root, config)
+    config = scoped_config(root, config)
+    if scope is not None:
+        history_limit = 0  # arbitrary Git subject/author text has no scope proof
+        if fact_cache is not None and not set(fact_cache.inputs['files']) <= set(scope.pins):
+            raise ValueError('Unsafe fact cache scope')
     from .knowledge_tools import revision
     inputs = metadata(root)
     git_head = revision(root)
-    tracked = tracked_files(root, config=config)
-    content = {p: sha(root / p) for p in tracked}
+    if fact_cache is None:
+        tracked = tracked_files(root, config=config)
+        content = {p: sha(root / p) for p in tracked}
+    else:
+        content = fact_cache.inputs['files']
+        tracked = sorted(content)
     facts: dict[str, FileFacts] = {}
     web_texts: dict[str, str] = {}
     hashes = {}
@@ -91,13 +102,18 @@ def build_graph(root: Path, config: Config | None = None, *, history_limit: int 
         if language is None:
             facts[path] = FileFacts(path)
             continue
-        text = read_text(root, path)
+        text = read_text(root, path) if fact_cache is None else fact_cache.read(path)
+        if fact_cache is not None:
+            fact_cache.texts[path] = text
         if text is None:
             facts[path] = FileFacts(path, language.id, language.tier, error="файл не прочитан (слишком большой или не текст)")
             unreadable += 1
             continue
         hashes[path] = hashlib.sha256(text.encode('utf8')).hexdigest()
-        facts[path] = extract_file(root, path, text)
+        if fact_cache is None:
+            facts[path] = extract_file(root, path, text)
+        else:
+            facts[path] = fact_cache.extract(extract_file,path,language.id,text,content[path],hashes[path])
         # Match get_symbol_source's byte spans and Python line fallback.
         encoded, lines = text.encode('utf8'), None
         for symbol in facts[path].symbols:
@@ -158,8 +174,12 @@ def build_graph(root: Path, config: Config | None = None, *, history_limit: int 
                           "group": groups[path], "layer": "ui", "text": element.label}
 
     resolver = Resolver(facts, FileIndex(set(facts)))
+    from .dependencies import Dependencies
+    links = Dependencies(fact_cache, facts) if fact_cache is not None else None
     how_counts: Counter[str] = Counter()
     for path, file_facts in facts.items():
+        if links and links.reuse(path, file_facts, nodes, edges, how_counts):
+            continue
         test_file = is_test_path(path)
         for imp_target, count in resolver.import_edges(path):
             edges.add(file_id(path), file_id(imp_target), "imports", n=count)
@@ -205,13 +225,16 @@ def build_graph(root: Path, config: Config | None = None, *, history_limit: int 
                 found = resolver.resolve_base(path, base)
                 if found.symbol is not None and (found.symbol.path, found.symbol.qualname) != (path, symbol.qualname):
                     edges.add(symbol_id(path, symbol.qualname), symbol_id(found.symbol.path, found.symbol.qualname), "inherits", symbol.line, how=found.how)
+        if links:
+            links.remember(path, nodes, edges)
     _link_id_references(facts, web_texts, nodes, edges)
 
     notes: list[str] = []
-    adapter_ctx = AdapterContext(root, config, facts, nodes, edges, groups, resolver, notes)
+    adapter_ctx = AdapterContext(root, config, facts, nodes, edges, groups, resolver, notes,
+                                 _texts=fact_cache.texts if fact_cache is not None else {}, fact_cache=fact_cache)
     ran = run_adapters(adapter_ctx, config.adapters or None)
 
-    commits = read_history(root, history_limit)
+    commits = read_history(root, history_limit) if scope is None else []
     in_graph = {file_id(p) for p in facts}
     for commit in commits:
         cid = f"commit:{commit.hash[:8]}"
@@ -235,6 +258,10 @@ def build_graph(root: Path, config: Config | None = None, *, history_limit: int 
     graph: dict[str, Any] = {
         "version": SCHEMA_VERSION, "built_at": time.time(), "source": {"git_head":git_head,"tool": "projectmap", "version": __version__, "metadata": inputs, "files": len(facts), "seconds": round(time.time() - started, 1)},
         "nodes": list(nodes.values()), "edges": sorted(edges.items.values(), key=lambda e: (e["from"], e["to"], e["rel"])), "notes": notes}
+    if scope is not None:
+        graph['source']['authority'] = stamp(scope)
+        if authority(root, config) != scope:
+            raise ValueError('Access scope changed during graph construction')
     from .architecture import attach as infer_architecture
     graph['architecture']=infer_architecture(graph,config,grouping.groups,'configured' if config.groups else 'documented')
     groups.update({n['path']:n['group'] for n in nodes.values() if n['kind']=='file'})

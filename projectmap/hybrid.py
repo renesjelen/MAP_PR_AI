@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from collections import defaultdict
@@ -26,6 +27,8 @@ class LocalVectors:
         self.http = build_opener(ProxyHandler({}), LocalOnly())
 
     def request(self, method, data=None):
+        if os.getenv("PROJECTMAP_NO_MODELS")=="1":
+            raise OSError("Local model requests disabled for this process")
         body = json.dumps(data).encode() if data else None
         req = Request("http://127.0.0.1:11434/api/" + method, body, {"Content-Type": "application/json"})
         with self.http.open(req, timeout=60 if body else 3) as r:

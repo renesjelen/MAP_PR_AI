@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from map_client import connection
+if __package__:
+    from .map_client import connection
+else:
+    from map_client import connection
 
 
 def for_editor(reader, path, line, callee, *, max_tokens=768):

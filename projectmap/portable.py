@@ -1,5 +1,5 @@
 from . import mcp_server as server
-from .config import load_config
+from .config import load_config_public
 from .hybrid import Hybrid, LocalVectors
 from .local_rerank import LocalRerank
 from .descriptions import SummarySearch
@@ -43,7 +43,9 @@ def configure(root,journal):
     server.SERVER_NAME = "map_pr_ai"
     from .workflow import register
     register(server)
-    cfg = load_config(root)
+    cfg = load_config_public(root)
+    from .scope import config as scoped_config
+    cfg=scoped_config(root,cfg)
     model = cfg.description_model
     extra = PerspectiveSearch(model) if cfg.description_perspectives else None
     neighbors = NeighborSearch(model) if cfg.description_neighbors else None
@@ -65,6 +67,9 @@ def configure(root,journal):
 
     def search_unscoped(g,args,*,verification=False):
         paths = {n['path'] for n in g.nodes.values() if n['kind']=='symbol' and n.get('span')}
+        from .scope import authority
+        if authority(g.root) is not None:
+            args=dict(args,mode='lexical')
         hybrid = Hybrid(vectors,lambda:passages(g),paths,ui=True,reranker=ranker,candidates=True,
                         summaries=SummarySearch(model,extra,neighbors) if model else None)
         return hybrid.task(g,args,verification=verification)
@@ -74,7 +79,7 @@ def configure(root,journal):
 
     from .regression import regression_plan
     from .release import profile_task, release_context, release_impact, selected, scoped_graph
-    from .freshness import verify
+    from .freshness import verify_public
     import json
 
     def search(g,args):
@@ -85,7 +90,7 @@ def configure(root,journal):
         return verify_task(g,args,search_unscoped)
 
     def verify_map(g,args):
-        return json.dumps(verify(g.root, complete=args.get('complete', False)), ensure_ascii=False)
+        return json.dumps(verify_public(g.root, complete=args.get('complete', False)), ensure_ascii=False)
 
     q = {'type':'string','minLength':1}
     server.TOOLS = [t for t in server.TOOLS if t[0] not in
@@ -120,8 +125,11 @@ def configure(root,journal):
     def scoped(fn):
         def run(g, args):
             if 'profile' in args:
-                _, release = selected(g, args)
-                g = scoped_graph(g, release)
+                try:
+                    _, release = selected(g, args)
+                    g = scoped_graph(g, release)
+                except (ValueError,TypeError,KeyError,OSError):
+                    raise ValueError("Release profile verification failed; run local verify for details") from None
             return fn(g, args)
         return run
 
@@ -143,7 +151,7 @@ def configure(root,journal):
         server.TOOLS.append((name,about,schema))
     handlers = dict(context_many=task_tools.context_many, trace_flow=trace_ui,
                     semantic_search=docs, context=server.HANDLERS['context'],
-                    get_symbol_source=task_tools.get_symbol_source, impact=server.tool_impact)
+                    get_symbol_source=task_tools.get_symbol_source, explore=task_tools.explore, impact=server.tool_impact)
     handlers.update({key:v[0] for key,v in views.items()})
     for name, fn in handlers.items():
         server.HANDLERS[name] = scoped(fn)
@@ -155,4 +163,6 @@ def configure(root,journal):
             props['limit']={'type':'integer','minimum':5,'maximum':10,'default':5,
                             'description':'До 10 определений при поиске через BGE-M3. Первые пять сохраняются. Учитывается max_tokens.'}
             props['mode']={'type':'string','enum':['hybrid','lexical','baseline','previous','leader','candidates','summaries','semantic_leader','fusion','perspectives','neighbor_control','neighbors']}
+    from .federation_tools import install as install_federation
+    install_federation(server,root)
     return server

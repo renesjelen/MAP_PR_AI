@@ -1,5 +1,6 @@
 """Generate function summaries offline at index time, never from search queries."""
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,6 +24,8 @@ def complete(model, prompt, system=SYSTEM, limit=OPTIONS['max_tokens']):
 
 
 def local(route, data=None):
+    if os.getenv("PROJECTMAP_NO_MODELS")=="1":
+        raise OSError("Local model requests disabled for this process")
     req = Request("http://127.0.0.1:1234/" + route, json.dumps(data).encode() if data else None,
                   {"Content-Type":"application/json"})
     with build_opener(ProxyHandler({}), LocalOnly()).open(req, timeout=120 if data else 5) as response:

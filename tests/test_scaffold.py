@@ -63,7 +63,8 @@ def test_update_keeps_written_descriptions_text_outside_markers_and_adds_and_rem
     edited = "\n".join(lines) + "\n\n## Мой раздел\n\nРукописный абзац, который команда не трогает.\n"
     text, report = render_document(graph, Config(), edited)
     assert "| Учётные записи портала |" in text and "Рукописный абзац" in text and "Мой раздел" in text
-    assert "GET /gone" not in text and report["removed"] == 1
+    assert "| " + chr(96) + "GET /gone" + chr(96) + " |" not in text and report["removed"] == 1
+    assert "GET /gone" in text and "Unresolved" not in text and "unresolved; reason:" in text and "Устаревший роут" in text
     again, report2 = render_document(graph, Config(), text)
     assert again == text and report2["added"] == 0 and report2["removed"] == 0, "повторный запуск ничего не меняет"
     assert parse_descriptions(text)["tables"]["users"] == "Учётные записи портала"

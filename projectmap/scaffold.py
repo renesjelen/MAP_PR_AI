@@ -6,12 +6,14 @@
 
 Устройство документа: таблицы лежат между маркерами `<!-- projectmap:begin <раздел> -->` и `<!-- projectmap:end -->`. При обновлении
 перезаписывается только содержимое между маркерами, причём вписанные описания переносятся по ключу строки (первый столбец в обратных
-кавычках). Всё вне маркеров (введение, заголовки, свои абзацы) остаётся как есть. Строки удалённых из кода сущностей пропадают.
+кавычках). Всё вне маркеров (введение, заголовки, свои абзацы) остаётся как есть. Описания удалённых или неоднозначных сущностей не пропадают: их идентичность сохраняется в журнале, а актуальная карта показывает явную нерешённую привязку.
 """
 
 from __future__ import annotations
 
 import re
+import html
+import hashlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
@@ -248,6 +250,7 @@ def parse_descriptions(text: str) -> dict[str, dict[str, str]]:
     """Вписанные описания по разделам: {раздел: {ключ строки: описание}} (последняя ячейка строки таблицы)."""
     result: dict[str, dict[str, str]] = {}
     for section, (start, end) in _blocks(text).items():
+        if section == "annotations": continue
         items: dict[str, str] = {}
         for line in text[start:end].splitlines():
             match = ROW_KEY.match(line)
@@ -258,6 +261,48 @@ def parse_descriptions(text: str) -> dict[str, dict[str, str]]:
     return result
 
 
+ANNOTATIONS_HEADING = "\n\n## Нерешённые привязки описаний\n\n"
+
+def _unresolved_block(records):
+    rows=[r for r in records if r.get("status")=="unresolved"]
+    lines=["<!-- projectmap:begin annotations -->",
+           "| ID описания | Прежняя идентичность | Состояние / причина | Сохранённое описание |",
+           "|---|---|---|---|"]
+    for r in sorted(rows,key=lambda x:x["id"]):
+        identity=r["section"]+":"+r["key"]
+        # Escape source/manual prose in its published Markdown rendering; the
+        # exact original text remains in the ledger and structured graph.
+        def esc(v):return _cell(html.escape(str(v)).replace(chr(96),"&#96;"))
+        lines.append("| "+chr(96)+esc(r["id"])+chr(96)+" | "+esc(identity)+" | unresolved; reason: "+
+                     esc(r["reason"])+" | "+esc(r["text"])+" |")
+    return "\n".join(lines+[MARK_END])
+
+def _legacy_unresolved(existing,kept,keys):
+    """Standalone renderer: preserve lost prose even without transactional graph proof.
+    A hand-written standalone map has no evidence to safely bind a new source.
+    """
+    rows=[]
+    span=_blocks(existing or "").get("annotations")
+    if span:
+        for line in (existing or "")[span[0]:span[1]].splitlines():
+            match=ROW_KEY.match(line)
+            if not match:continue
+            cells=re.split(r"(?<!\\)\|",line.strip().strip("|"))
+            if len(cells)!=4:continue
+            pair=html.unescape(cells[1].strip().replace("\\|","|")).partition(":")
+            if not pair[1]:continue
+            rows.append(dict(id=match.group(1),section=pair[0],key=pair[2],
+                             text=html.unescape(cells[3].strip().replace("\\|","|")),
+                             status="unresolved",reason="identity_unproven"))
+    ids={r["id"] for r in rows}
+    for section,values in kept.items():
+        for key,text in values.items():
+            if key in keys.get(section,set()) or is_unfinished(text):continue
+            id="ann:"+hashlib.sha256((section+"\0"+key+"\0"+text).encode("utf8")).hexdigest()
+            if id in ids:continue
+            rows.append(dict(id=id,section=section,key=key,text=text,status="unresolved",reason="identity_unproven"))
+            ids.add(id)
+    return rows
 def intro(title: str) -> str:
     return (f"# {title}\n\n"
             "Карта собрана инструментом projectmap по графу проекта. Таблицы между маркерами `<!-- projectmap:begin … -->` обновляет команда "
@@ -266,11 +311,36 @@ def intro(title: str) -> str:
             "Всё вне маркеров — ваш текст, команда его не трогает.\n")
 
 
+def annotation_coverage(graph,config,records):
+    """Count local authorized proven descriptions without rendering their text."""
+    bound=defaultdict(list)
+    for r in records:
+        if r["status"]=="bound" and r["anchor"]["proven"]:
+            bound[(r["section"],r["key"])].append(r["text"])
+    unfinished=0
+    for s in build_sections(graph,config):
+        for key,_,draft in s.rows+[row for group in (s.groups or {}).values() for row in group]:
+            texts=bound[(s.id,key)]
+            description=texts[0] if len(texts)==1 and not is_unfinished(texts[0]) else draft
+            unfinished+=int(is_unfinished(_cell(description) or TODO))
+    return unfinished
+
+
 def render_document(graph: dict[str, Any], config: Config, existing: str | None = None, title: str = "") -> tuple[str, dict[str, Any]]:
     """Документ карты: новый или обновлённый поверх существующего. Возвращает (текст, отчёт: добавлено, удалено, без описаний)."""
     sections = build_sections(graph, config)
     kept = parse_descriptions(existing) if existing else {}
     text = existing if existing else intro(title or "Карта проекта")
+    if not existing and graph.get('source',{}).get('authority'):
+        text += "\nActive-scope descriptions are exact pinned source excerpts. Unproved authored prose is retained privately, not published.\n"
+    keysets={s.id:{k for k,_,_ in s.rows+[r for rr in (s.groups or {}).values() for r in rr]} for s in sections}
+    structured="row_annotations" in graph
+    annotations=graph.get("row_annotations",[]) if structured else _legacy_unresolved(existing,kept,keysets)
+    bound=defaultdict(dict)
+    if structured:
+        for r in annotations:
+            if r.get("status")=="bound":
+                bound[r["section"]][r["key"]]=r["text"]
     report: dict[str, Any] = {"sections": {}, "added": 0, "removed": 0, "unfinished": 0, "rows": 0}
     # Drop obsolete generated rows if the last item of an entire section disappears.
     known = {'subsystems','routes','tables','env','services','interface','modules'}
@@ -284,7 +354,7 @@ def render_document(graph: dict[str, Any], config: Config, existing: str | None 
         old = kept.get(section.id, {})
         report["added"] += len([k for k in keys if k not in old]) if old else 0
         report["removed"] += len([k for k in old if k not in set(keys)])
-        block = render_block(section, old)
+        block = render_block(section, bound.get(section.id,{}) if structured else old)
         report["rows"] += len(keys)
         report["unfinished"] += sum(1 for line in block.splitlines() if ROW_KEY.match(line) and is_unfinished(re.split(r"(?<!\\)\|", line.strip().strip("|"))[-1]))
         report["sections"][section.id] = len(keys)
@@ -294,4 +364,12 @@ def render_document(graph: dict[str, Any], config: Config, existing: str | None 
             text = text[:start] + block + text[end:]
         else:
             text = text.rstrip("\n") + f"\n\n## {section.title}\n\n{section.intro}\n\n{block}\n"
+    unresolved=[r for r in annotations if r.get("status")=="unresolved"]
+    span=_blocks(text).get("annotations")
+    if span:
+        block=_unresolved_block(unresolved)
+        text=text[:span[0]]+block+text[span[1]:]
+    elif unresolved:
+        text=text.rstrip("\n")+ANNOTATIONS_HEADING+_unresolved_block(unresolved)+"\n"
+    report["unresolved_annotations"]=len(unresolved)
     return text.rstrip("\n") + "\n", report

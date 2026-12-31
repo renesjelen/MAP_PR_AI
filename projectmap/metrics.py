@@ -72,10 +72,12 @@ def detect_communities(digraph: nx.DiGraph, options: MetricsOptions) -> tuple[li
     for a, b, data in digraph.edges(data=True):
         weight = data["weight"] + (undirected[a][b]["weight"] if undirected.has_edge(a, b) else 0)
         undirected.add_edge(a, b, weight=weight)
-    linked = {n for n in undirected if undirected.degree(n) > 0}
-    if not linked:
+    # A sparse subgraph view may iterate over its set of selected nodes.
+    # Preserve the input order for seeded Louvain on this private copy.
+    undirected.remove_nodes_from(list(nx.isolates(undirected)))
+    if not undirected:
         return [], 0.0
-    core = undirected.subgraph(linked)
+    core = undirected
     best: tuple[float, list[set[str]]] | None = None
     for seed in range(options.seeds):
         parts = nx.community.louvain_communities(core, weight="weight", resolution=options.resolution, seed=seed)
@@ -104,16 +106,21 @@ def normalized_mutual_information(left: dict[str, str], right: dict[str, int]) -
     return max(0.0, 2 * (h_left + h_right - h_joint) / (h_left + h_right))
 
 
+def _dominant_group(members, files):
+    """Use the same tie-break in summaries and misplaced-file diagnostics."""
+    groups = Counter(files[m].get("group", "") for m in members)
+    return min(groups.items(), key=lambda item: (-item[1], item[0]))
+
+
 def _community_summary(index: int, members: set[str], files: dict[str, dict[str, Any]], keywords: dict[str, list[str]],
                        fan_in: dict[str, int]) -> dict[str, Any]:
-    groups = Counter(files[m].get("group", "") for m in members)
-    dominant, share = groups.most_common(1)[0]
+    dominant, share = _dominant_group(members, files)
     words: Counter[str] = Counter()
     for member in members:
         words.update(keywords.get(member, []))
     top_files = sorted(members, key=lambda m: (-fan_in.get(m, 0), m))[:3]
     return {"id": index, "size": len(members), "group": dominant, "group_share": round(share / len(members), 2),
-            "keywords": [w for w, _ in words.most_common(4)], "top_files": [files[m].get("path", m) for m in top_files]}
+            "keywords": sorted(words, key=lambda w: (-words[w], w))[:4], "top_files": [files[m].get("path", m) for m in top_files]}
 
 
 def _commit_files(graph: dict[str, Any], file_ids: set[str]) -> dict[str, set[str]]:
@@ -133,7 +140,7 @@ def enrich(graph: dict[str, Any], options: MetricsOptions | None = None) -> dict
     fan_out = {n: digraph.out_degree(n) for n in digraph}
     keywords = file_keywords(graph)
     communities, modularity = detect_communities(digraph, options)
-    community_of = {member: i for i, members in enumerate(communities) for member in members}
+    community_of = {member: i for i, members in enumerate(communities) for member in sorted(members)}
 
     for file_id, node in all_files.items():
         if file_id in files:
@@ -186,7 +193,7 @@ def enrich(graph: dict[str, Any], options: MetricsOptions | None = None) -> dict
     for index, members in enumerate(communities):
         if len(members) < options.misplaced_min_size:
             continue
-        dominant, count = Counter(files[m].get("group", "") for m in members).most_common(1)[0]
+        dominant, count = _dominant_group(members, files)
         if count / len(members) >= options.misplaced_share:
             misplaced += [{"path": path(m), "group": files[m].get("group", ""), "community": index, "community_group": dominant}
                           for m in sorted(members) if files[m].get("group", "") != dominant]

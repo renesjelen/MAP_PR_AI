@@ -26,7 +26,7 @@ TOOLS = {
     'architecture_map':('Подсистемы и основания, файлы, связи, тесты. Режимы groups, files, dependencies, tests.',dict(SLICE,query=S,mode=S)),
     'process_map':('Действие через интерфейс, HTTP, проверки и изменения данных. Режимы maintain, migrate, evidence.',dict(SLICE,query=S,mode=S)),
     'behavior_map':('Режимы запуска, порядок обработчиков, явные условия отказа и ответы.',dict(SLICE,query=S,mode=S)),
-    'project_knowledge':('Источники проекта, декларации, связи, решения, ограничения и инвентарь до построения графа.',dict(SLICE,query=S,mode=S)),
+    'project_knowledge':('Источники проекта, декларации, связи, решения, ограничения и инвентарь до построения графа. mode=annotations: сохранённые описания и нерешённые привязки по проверенному индексу.',dict(SLICE,query=S,mode=S)),
     'entity_atlas':('Сущность, обработчики, проверки прав, обращения к данным и статические связи тестов.',dict(SLICE,query=S,mode=S)),
     'function_history':('Коммиты, затрагивающие строки функции в текущей версии Git.',dict(query=S,limit=PAGING['limit'])),
     'project_memory':('Решения, требования и инциденты на дату, по файлам или задаче.',MEMORY_VIEW),
@@ -40,11 +40,11 @@ TOOLS = {
     'applicable_rules':('Принятые правила по путям, символам и изменениям.',SCOPE),
     'known_incidents':('Факты, причины и регрессии из истории этих компонентов.',SCOPE),
     'impact_analysis':('Влияние изменений по компонентам, маршрутам и данным двух графов.',SCOPE),
-    'task_prepare':('Подготовка задачи, зависимости и обязательные проверки.',dict(SCOPE,compact={'type':'boolean'})),
-    'change_review':('Сверка плана с изменениями до update.',dict(SCOPE,compact={'type':'boolean'})),
+    'task_prepare':('Подготовка задачи, зависимости и обязательные проверки.',dict(SCOPE,compact={'type':'boolean'},check_ids=dict(L,description='Additional stable test IDs for this plan; no commands.'),check_commands={'type':'object','description':'Optional pre-edit local execution contracts by full check ID: argv, expect, timeout, dependencies. No execution via MCP.'})),
+    'change_review':('Сверка плана с изменениями до update.',dict(SCOPE,compact={'type':'boolean'},scope_decisions={'type':'object','description':'Exact outside-plan paths mapped to explicit include: reason decisions; save only after reconciling scope.'})),
     'task_complete':('Проверить наличие доказательств, без допуска релиза.',{'task':S}),
-    'record_lesson':('Подготовить предложение урока. Для записи требуется CLI --save.',dict(START,summary=S,source=S,reason=S)),
-    'agent_handoff':('Прочитать или подготовить передачу задачи. Для записи требуется CLI --save.',dict(START,summary=S,next=S)),
+    'record_lesson':('Подготовить предложение урока. Для записи требуется CLI --save.',dict(START,summary=S,source=dict(S,description='Visible authored document path. A saved lesson is a proposal, never owner approval.'),reason=S)),
+    'agent_handoff':('Прочитать или подготовить передачу задачи. Для записи требуется CLI --save.',dict(START,summary=S,next=S,note_refs={'type':'array','items':{'type':'object','required':['kind','path','line','sha256'],'properties':{'kind':{'type':'string','enum':['goal','constraint','hypothesis','failed_hypothesis','question','risk','last_result','next_effect','decision','rejected_option']},'path':S,'line':{'type':'integer','minimum':1},'sha256':{'type':'string','pattern':'^[0-9a-fA-F]{64}$'}},'additionalProperties':False},'maxItems':64,'description':'Unscoped saved CLI handoff only. Write an authored, visible note first, then include exact file SHA256 and 1-based line. Or supply visible .md paths with [map:TASK:goal], [map:TASK:decision], [map:TASK:last_result], [map:TASK:next_effect] at line start. Omission retains existing refs. Explicit array replaces them. Never approval.'})),
 }
 for _name in brief.ENABLED:
     _desc,_spec=TOOLS[_name]
@@ -151,6 +151,8 @@ def register(server):
 def analysis(g,args,profile,name,save):
     root,task=g.root,args.get('task')
     planned=worklog.latest(root,task,'plan') if task and name=='change_review' else None
+    prior=worklog.latest(root,task,'review') if planned else None
+    worklog.require_visible_history(root,[planned,prior])
     requested={scope_path(root,p) for p in args.get('paths',[])}
     params={k:args[k] for k in ('queries','profile') if k in args}
     if planned:
@@ -203,17 +205,38 @@ def analysis(g,args,profile,name,save):
                     instructions=instructions(root,paths),impacted_files=sorted(paths),
                     regression=report,plan_digest=worklog.digest(planned) if planned else None)
     selected['required']=worklog.obligations(selected)
+    if name=='task_prepare' and 'check_ids' in args:
+        import re as check_pattern
+        ids=args['check_ids']
+        require(len(set(ids))==len(ids) and all(check_pattern.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,95}',k) for k in ids),
+                'Provide unique check IDs, not shell commands')
+        selected['required'].update({'task/'+k:'auto' for k in ids})
+    if name=='task_prepare' and 'check_commands' in args:
+        from .check_runner import contracts
+        selected['check_commands']=contracts(root,args['check_commands'],selected['required'])
     if planned:
         selected['required'].update(base['required'])
         # Re-review must not silently discard a check saved on an earlier iteration.
-        prior=worklog.latest(root,task,'review')
         if prior:
             require(prior['data']['plan_digest']==worklog.digest(planned),'Ревью относится к другому плану')
             selected['required'].update(prior['data']['required'])
         selected['outside_plan']=sorted(edits(report['changes'])-set(base['requested']))
     if name=='change_review':
+        if 'scope_decisions' in args:
+            require(planned and worklog.scope_decisions_valid(selected['outside_plan'],args['scope_decisions']),
+                    'Scope decisions must cover exactly all current outside-plan files with include: reason.')
+            selected['scope_decisions']=args['scope_decisions']
         selected['change_context']=build(root,profile,report['changes'],basis='index',
                   planned=base['requested'] if planned else None,required=selected['required'])
+        outside=selected.get('outside_plan',[])
+        if outside:
+            recorded=bool(save and worklog.scope_decisions_valid(outside,selected.get('scope_decisions')))
+            selected['scope_review']=dict(status='recorded' if recorded else 'required',
+                                          total=len(outside),unresolved=0 if recorded else len(outside))
+            if not recorded:
+                selected.update(next_tool='change_review',action=worklog.SCOPE_REVIEW_ACTION)
+                selected['change_context'].update(next_tool='change_review',action=selected['action'])
+            selected['change_context']['scope_review']=selected['scope_review']
     if save:
         require(name!='change_review' or planned,'Нужна запись task_prepare --save до начала работы')
         require(name!='task_prepare' or not worklog.latest(root,task,'plan'),'Для нового плана нужен новый ID')
@@ -230,9 +253,24 @@ def dispatch(name,g,args,*,save=False):
     if task is not None or save or name=='task_complete':
         worklog.identifier(task)
     require(not save or name in worklog.KINDS,'Недоступно сохранение этой команды')
+    require('note_refs' not in args or (name=='agent_handoff' and save and args.get('summary')), 'Explicit saved handoff required for authored references')
     root=g.root
+    from .scope import authority
+    if authority(root) is not None and name=='project_knowledge' and args.get('mode')=='annotations':
+        require(not save,'Scoped annotation view is read only')
+        from .knowledge_tools import lookup
+        return json.dumps(lookup(root,args,g=g),ensure_ascii=False,indent=2)
+    if authority(root) is not None and name!='project_health':
+        require(not {'check_ids','check_commands'}.intersection(args),'Use pinned check declarations in scoped workflows')
+        from .scope_workflow import dispatch as scoped_dispatch
+        return scoped_dispatch(name,g,dict(args,**opts),save=save)
     before=metadata(root)
-    profile=policy(root) if name!='project_health' else {}
+    try:
+        profile=policy(root) if name!='project_health' else {}
+    except (ValueError,TypeError,KeyError,OSError):
+        # A malformed policy key may itself contain a private path. Local
+        # explicit verify retains detailed diagnostics for the owner.
+        raise ValueError('Workflow configuration invalid; run local verify for details') from None
     if name in ('task_resume','change_context'):
         from .continuity import resume
         page=dict(offset=args.get('offset',0),limit=args.get('limit',25))
@@ -251,7 +289,7 @@ def dispatch(name,g,args,*,save=False):
     elif name in ('project_knowledge','entity_atlas','function_history'):
         from . import knowledge_tools as kt
         if name=='project_knowledge':
-            result=kt.lookup(root,args)
+            result=kt.lookup(root,args,g=g)
         elif name=='entity_atlas':
             result=kt.entity(g,args)
         else:
@@ -271,10 +309,18 @@ def dispatch(name,g,args,*,save=False):
                 try:result['architecture']=overview(preview(root).get('architecture'),'working')
                 except (ValueError,OSError):result['architecture']=None
         if name=='agent_start':
+            result['handoff_bundle']={'command':'handoff-bundle --task <task-id>','publish_flag':'--publish','automatic_execution':False,
+                                      'authored_refs':'CLI --save agent_handoff: use note_refs or [map:TASK:kind] lines in visible .md paths. Kinds goal, constraint, decision, last_result, next_effect.',
+                                      'strict_transfer':'Use handoff-bundle --task ID --strict. Save task_prepare check_ids and check_commands before editing. After review and update, run-check --task ID --check FULL_ID. Imported register-check logs do not establish local execution. checkpoint-task saves observed progress; rerun-plan provides conservative dependency hints.',
+                                      'decisions':'Saved record_lesson is a source reference/proposal, not acceptance. Use owner-authorized local memory decision workflow; never invent consent.'}
             from .continuity import resume
             edited=set()
             result['continuation']=resume(root,task,health=result['health'],short=True,profile=profile,scope=edited)
             result['overview']['architecture']=result['continuation'].get('architecture')
+            if result['continuation']['stage']=='scope_review_required':
+                result['health']['next']=result['continuation']['action']
+                result['next_tools'].remove('change_review')
+                result['next_tools'].insert(0,result['continuation']['next_tool'])
             if result['continuation']['stage']=='choose_task':result['last_handoff']=None
             paths={scope_path(root,p) for p in args.get('paths',[])}
             if not paths:
@@ -289,15 +335,16 @@ def dispatch(name,g,args,*,save=False):
             result['next_tools'].extend(['task_resume','change_context','architecture_map','process_map','behavior_map','project_knowledge','entity_atlas','function_history','project_memory','decision_history','migration_status'])
             task=task or result['continuation']['task']
             if task:
-                home=worklog.folder(root,task)
-                count=sum(1 for path in home.glob('*_proposal.json')
-                          if worklog.read_entry(root,path)['data'].get('status')=='proposed')
+                count=sum(1 for entry in worklog.proposals(root,task,visible_only=True)
+                          if entry['data'].get('status')=='proposed')
                 if count:
                     result['lesson_review']=dict(count=count, enforced=False, tool='known_incidents', task=task)
     elif name=='task_complete':
         result=worklog.completion(root,task)
     elif name=='agent_handoff' and not save and not args.get('summary'):
-        result=dict(handoff=worklog.last_handoff(root,task))
+        handoff=worklog.last_handoff(root,task)
+        worklog.require_visible_history(root,[handoff])
+        result=dict(handoff=handoff)
     elif name in ('agent_handoff','record_lesson'):
         result=dict(paths=[scope_path(root,p) for p in args.get('paths',[])])
         require(words(args.get('summary')) and len(args['summary'])<=2000,'Нужен краткий summary')
@@ -309,6 +356,9 @@ def dispatch(name,g,args,*,save=False):
         else:
             require(words(args.get('next')) and len(args['next'])<=1200,'Укажите следующий шаг')
             result.update(next=args['next'],map_status=health(root)['status'])
+            if save:
+                from .transfer import collect
+                result['note_refs']=collect(root,task,args)
             if task:
                 review=worklog.latest(root,task,'review')
                 if review:
@@ -320,9 +370,7 @@ def dispatch(name,g,args,*,save=False):
             del result['rules']
             result['memory']=memory.view(root,dict(paths=args.get('paths',[]),limit=10),incidents=True)
             if task:
-                home=worklog.folder(root,task)
-                result['proposals']=[worklog.read_entry(root,p)['data']
-                                     for p in sorted(home.glob('*_proposal.json'))]
+                result['proposals']=[entry['data'] for entry in worklog.proposals(root,task)]
         if name=='applicable_rules':
             del result['incidents']
     require(metadata(root)==before,'Настройки изменились во время анализа')

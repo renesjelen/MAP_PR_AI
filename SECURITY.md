@@ -1,3 +1,5 @@
+> RC6 Public Preview: for the current source distribution, evidence boundary and limits, see [release notes](docs/releases/1.0.0-rc6.en.md). Earlier release-specific observations below remain historical.
+
 # Security and privacy
 
 Project files, index databases, generated graphs, chat/session imports, local paths and project memory can contain confidential material. Keep them out of source control unless they are demonstrably synthetic examples.

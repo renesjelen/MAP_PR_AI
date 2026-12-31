@@ -29,7 +29,16 @@ class AdapterContext:
     notes: list[str] = field(default_factory=list)
     _texts: dict[str, str | None] = field(default_factory=dict)
 
+    fact_cache: Any = None
+
+    def scan(self, adapter, path, schema, collect):
+        if self.fact_cache is None:
+            return collect()
+        return self.fact_cache.scan(adapter, path, schema, collect)
+
     def text(self, path: str) -> str | None:
+        if self.config.scope_paths is not None and path not in self.config.scope_paths:
+            return None
         if path not in self._texts:
             self._texts[path] = read_text(self.root, path)
         return self._texts[path]
@@ -68,11 +77,11 @@ class Adapter:
 
 def registry() -> dict[str, Adapter]:
     """Все адаптеры по идентификатору (импорт здесь, чтобы адаптеры могли пользоваться `AdapterContext`)."""
-    from projectmap import (adapter_aiohttp, adapter_bindings, adapter_chat, adapter_docker, adapter_env, adapter_fastapi, adapter_markdown, adapter_scripts,
+    from projectmap import (adapter_aiohttp, adapter_bindings, adapter_bsl, adapter_chat, adapter_docker, adapter_env, adapter_fastapi, adapter_markdown, adapter_scripts,
                             adapter_sqlalchemy, adapter_web)
 
     modules = (adapter_fastapi, adapter_aiohttp, adapter_bindings, adapter_sqlalchemy, adapter_env, adapter_docker, adapter_markdown, adapter_scripts, adapter_web,
-               adapter_chat)
+               adapter_chat, adapter_bsl)
     return {m.ADAPTER.id: m.ADAPTER for m in modules}
 
 

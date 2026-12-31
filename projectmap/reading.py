@@ -109,12 +109,20 @@ class ReadingClient:
         return Delivery(text, path, tuple(numbers), reused,
                         "source" if visible else "unchanged", next_offset, ticket)
 
-    def source(self, query, *, at=None, focus=None, radius=2, offset=0, max_tokens=768, force=False):
+    def source(self, query, *, at=None, at_utf16=None, receiver=None, focus=None, radius=2, offset=0, max_tokens=768, force=False):
         """One checked get_symbol_source per request, including repeated reads."""
         self._pending = None
         args = dict(query=query, with_revision=True, max_tokens=max_tokens, offset=offset)
         if at is not None:
             args["at"] = at
+        if at_utf16 is not None:
+            if at is None:
+                raise ValueError("at_utf16 requires at")
+            args["at_utf16"] = at_utf16
+        if receiver is not None:
+            if not at or not isinstance(receiver, str) or not all(p.isidentifier() for p in receiver.split(".")):
+                raise ValueError("Expected a call site and receiver")
+            args["receiver"] = receiver
         if focus is not None:
             args.update(focus=focus, radius=radius)
         if self._profile is not None:
@@ -126,6 +134,11 @@ class ReadingClient:
             if error:
                 return Delivery(raw, "", (), 0, "error", None, None)
             data = json.loads(raw)
+            if data["view"] in ("advisory", "route"):
+                # No source delivery / no cache acknowledgement. The caller
+                # may explicitly inspect a declaration or retry the route.
+                return Delivery(json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+                                "", (), 0, data["view"], None, None)
             if data["view"] in ("details_required", "not_found", "line_too_long", "end"):
                 # Keep the actual blocker and cursor. Do not treat it as a cache hit.
                 data.pop("file_sha256", None)
@@ -138,13 +151,32 @@ class ReadingClient:
             if not all(start <= n <= end for n, _ in data["lines"]):
                 raise ValueError("Row outside symbol")
             label = f"{path}:{start}-{end}"
+            observed = data.get("observed")
+            if receiver is not None:
+                if (not isinstance(observed, dict) or observed.get("receiver") != receiver
+                        or not re.fullmatch(r"[a-f0-9]{64}", observed.get("trace", ""))):
+                    raise ValueError("Missing or invalid observation")
+            elif observed is not None:
+                raise ValueError("Unexpected observation")
             if at is not None:
+                if at_utf16 is not None and data.get("call_site", {}).get("utf16") != at_utf16:
+                    raise ValueError("Mismatched call occurrence")
                 via = data.get("via")
-                if (data.get("at") != at or not isinstance(via, list) or not 1 <= len(via) <= 16
+                scip = data.get("scip") or {}
+                standalone = scip.get("status") == "resolved"
+                if standalone and not all(re.fullmatch(r"[a-f0-9]{64}", scip.get(k, "")) for k in ("index", "revision")):
+                    raise ValueError("Missing SCIP provenance")
+                if (data.get("at") != at or not isinstance(via, list) or not (0 if standalone or observed else 1) <= len(via) <= 16
                         or not all(isinstance(s, str) and re.fullmatch(r"[^:\r\n]+:[1-9]\d*", s)
                                    for s in [at, *via])):
                     raise ValueError("Missing or invalid call site")
                 label = " -> ".join([at, *via, label])
+                if observed:
+                    label += " [observed " + receiver + "]"
+                if scip:
+                    if scip["status"] not in ("confirmed", "resolved", "ignored"):
+                        raise ValueError("Unknown SCIP status")
+                    label += " [SCIP " + scip["status"] + "]"
             return self._render(path, data["file_sha256"], data["lines"], set(data["fragments"]),
                                 label, data["partial"], data["remaining"],
                                 data["next_offset"], force)

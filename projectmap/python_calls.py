@@ -1,6 +1,6 @@
 """Static Python call sites. Bind names by lexical scope, without importing the project.
 
-Only a single unconditional import can prove a cross-file step. Conflicts are
+Only a unique import preceding a call on its branch can prove a step. Conflicts are
 deliberately sticky. Exact imports take precedence over name-based graph guesses.
 """
 from __future__ import annotations
@@ -20,11 +20,18 @@ class Link:
     prefix: str = ""
 
 
+@dataclass(frozen=True)
+class BranchImport:
+    """A function-local binding restricted to one straight-line arm of an if."""
+    link: Link
+    end: int
+
+
 @dataclass
 class Scope:
     parent: Scope | None
     kind: str
-    names: dict[str, Link | str | tuple[Link, ...] | None] = field(default_factory=dict)
+    names: dict[str, Link | BranchImport | str | tuple[Link, ...] | None] = field(default_factory=dict)
 
     def bind(self, name, value=None):
         previous = self.names.get(name)
@@ -45,6 +52,12 @@ class Scope:
                 value = scope.names[name]
                 if scope.kind == "module" and value in ("function", "class"):
                     return "local"
+                if isinstance(value, BranchImport):
+                    # An import may be skipped on every other path. Never export
+                    # it to a nested function or a call after the branch join.
+                    if scope is self and value.link.line < line <= value.end:
+                        return value.link
+                    return None
                 if isinstance(value, tuple):
                     found = [v for v in value if query.startswith(v.prefix + ".") and v.line < line]
                     return max(found, key=lambda v: len(v.prefix), default=None)
@@ -77,6 +90,7 @@ class Collector(ast.NodeVisitor):
         self.imported = set()
         self.pending = []
         self.classes = {}
+        self.arm_end = None
         self.direct = False
 
     def body(self, statements):
@@ -88,23 +102,42 @@ class Collector(ast.NodeVisitor):
         self.direct = False
         super().generic_visit(node)
 
+    def visit_If(self, node):
+        if self.scope.kind != "function" or not self.direct:
+            return self.generic_visit(node)
+        outer = self.arm_end
+        self.direct = False
+        self.visit(node.test)
+        for statements in (node.body, node.orelse):
+            if statements:
+                self.arm_end = statements[-1].end_lineno
+                self.body(statements)
+        self.arm_end = outer
+        self.direct = False
+
+    def imported_name(self, name, link):
+        self.imported.add(name)
+        if not self.direct:
+            self.scope.bind(name)
+        elif self.arm_end is not None:
+            self.scope.bind(name, BranchImport(link, self.arm_end))
+        else:
+            self.scope.bind(name, link)
+
     def visit_Import(self, node):
         for item in node.names:
             name = item.asname or item.name.split(".")[0]
-            self.imported.add(name)
-            link = Link(item.name, "", node.lineno, "" if item.asname else item.name)
-            self.scope.bind(name, link if self.direct else None)
+            self.imported_name(name, Link(item.name, "", node.lineno, "" if item.asname else item.name))
 
     def visit_ImportFrom(self, node):
         module = "." * node.level + (node.module or "")
         for item in node.names:
             name = item.asname or item.name
-            self.imported.add(name)
-            link = Link(module, item.name, node.lineno)
-            self.scope.bind(name, link if self.direct else None)
+            self.imported_name(name, Link(module, item.name, node.lineno))
 
     def nested(self, node, kind):
-        outer = self.scope
+        outer, outer_arm = self.scope, self.arm_end
+        self.arm_end = None
         is_class = kind == "class"
         if kind != "lambda":
             outer.bind(node.name, kind if self.direct else None)
@@ -126,7 +159,7 @@ class Collector(ast.NodeVisitor):
             self.visit(node.body)
         else:
             self.body(node.body)
-        self.scope = outer
+        self.scope, self.arm_end = outer, outer_arm
         self.direct = False
 
     def visit_ClassDef(self, node):
@@ -299,3 +332,92 @@ def follow(path: str, link: Link, tail: str, facts: dict[str, FileFacts],
             return symbol, tuple(via)
         break
     return None, ()
+
+def call_occurrences(text, number, spelling):
+    """Exact terminal identifier ranges; AST byte offsets, 0-based half-open."""
+    lines = text.split("\n")
+    found = []
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(node, ast.Call) or node.lineno != number or dotted(node.func) != spelling:
+            continue
+        row = node.func.end_lineno - 1
+        end = node.func.end_col_offset
+        word = spelling.rsplit(".", 1)[-1].encode("utf8")
+        start = end - len(word)
+        raw = lines[row].encode("utf8")
+        if start < 0 or raw[start:end] != word:
+            continue
+        a, b = raw[:start].decode("utf8"), raw[:end].decode("utf8")
+        found.append({"utf8": [row, start, end],
+                      "utf16": [row, len(a.encode("utf-16-le"))//2, len(b.encode("utf-16-le"))//2],
+                      "codepoint": [row, len(a), len(b)]})
+    return sorted(found, key=lambda x: x["utf16"])
+
+def direct_local_definition(tree, line, spelling):
+    """Narrow static lexical proof for one top-level plain-function call.
+
+    No branch joins, assignment, alias, import, nested callable, decoration,
+    dynamic lookup or constructor inference.  This is source binding, not a
+    claim that executing arbitrary Python cannot replace a module attribute.
+    Do not persist these records in the fact cache.
+    """
+    if not isinstance(spelling, str) or not spelling.isidentifier():
+        return None
+    # Deliberately tiny module subset: no import-time code except a docstring
+    # and direct plain function definitions with inert signatures.
+    statements = list(tree.body)
+    if statements and isinstance(statements[0], ast.Expr) and isinstance(statements[0].value, ast.Constant) and isinstance(statements[0].value.value, str):
+        statements.pop(0)
+    if not statements or any(type(n) is not ast.FunctionDef for n in statements):
+        return None
+    definitions = {n.name: n for n in statements}
+    if len(definitions) != len(statements) or spelling not in definitions:
+        return None
+    # The existing Collector supplies sticky lexical shadow/refusal checks.
+    # Limit the AST subset further: not a general reaching-definitions parser.
+    allowed = (ast.Return, ast.Expr, ast.Pass, ast.Constant, ast.Name,
+               ast.Load, ast.Call, ast.BinOp, ast.Add, ast.Sub, ast.Mult,
+               ast.UnaryOp, ast.UAdd, ast.USub)
+    owners = []
+    for fn in statements:
+        args = fn.args
+        if (fn.decorator_list or fn.returns is not None or fn.type_comment or
+                getattr(fn, "type_params", ()) or args.defaults or
+                any(x is not None for x in args.kw_defaults) or
+                args.vararg is not None or args.kwarg is not None):
+            return None
+        parameters = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+        if any(p.annotation is not None or p.type_comment or p.arg in definitions for p in parameters):
+            return None
+        param_names = {p.arg for p in parameters}
+        for stmt in fn.body:
+            parents = {child: parent for parent in ast.walk(stmt) for child in ast.iter_child_nodes(parent)}
+            for n in ast.walk(stmt):
+                if type(n) not in allowed:
+                    return None
+                if isinstance(n, ast.Call):
+                    if type(n.func) is not ast.Name or n.func.id not in definitions or n.keywords:
+                        return None
+                    if n.lineno == line and n.func.id == spelling:
+                        owners.append(fn)
+                elif isinstance(n, ast.Name):
+                    if n.id in definitions:
+                        parent = parents.get(n)
+                        if type(parent) is not ast.Call or parent.func is not n:
+                            return None
+                    elif n.id not in param_names:
+                        return None
+    if len(owners) != 1:
+        return None
+    owner, target = owners[0], definitions[spelling]
+    if owner is target or target.end_lineno >= owner.lineno or not owner.lineno < line <= owner.end_lineno:
+        return None
+    collector = Collector()
+    collector.body(tree.body)
+    local = [scope.lookup(spelling, line) for number, name, scope in collector.pending
+             if number == line and name == spelling]
+    if local != ["local"] or collector.scope.names.get(spelling) != "function":
+        return None
+    return {"owner": owner.name, "owner_span": [owner.lineno, owner.end_lineno],
+            "target": target.name, "target_span": [target.lineno, target.end_lineno]}
+

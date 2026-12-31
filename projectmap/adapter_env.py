@@ -34,7 +34,7 @@ def _declare(ctx: AdapterContext, name: str, path: str, line: int, *, declared: 
     return ctx.add_node(env_id(name), "env", name, path, line, sub="окружение", **({"declared": True} if declared else {}))
 
 
-def _python(ctx: AdapterContext, path: str, text: str) -> None:
+def _observations(ctx: AdapterContext, path: str, text: str):
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -47,13 +47,19 @@ def _python(ctx: AdapterContext, path: str, text: str) -> None:
         elif isinstance(node, ast.Subscript) and ast.unparse(node.value) in ("os.environ", "environ") and isinstance(node.slice, ast.Constant):
             name = node.slice.value
         if isinstance(name, str) and name:
-            node_id = _declare(ctx, name, path, node.lineno)
-            ctx.edges.add(ctx.owner_of(path, node.lineno), node_id, "reads_env", node.lineno)
+            yield name, "", node.lineno
         if isinstance(node, ast.ClassDef) and node.name in settings_classes:
             for stmt in node.body:
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and not stmt.target.id.startswith("_"):
-                    field_node = _declare(ctx, stmt.target.id.upper(), path, stmt.lineno)
-                    ctx.edges.add(symbol_id(path, node.name), field_node, "reads_env", stmt.lineno)
+                    yield stmt.target.id.upper(), node.name, stmt.lineno
+
+
+def _python(ctx: AdapterContext, path: str, text: str) -> None:
+    rows = ctx.scan("env", path, (str, str, int), lambda: _observations(ctx, path, text))
+    for name, cls, line in rows:
+        node_id = _declare(ctx, name, path, line)
+        owner = symbol_id(path, cls) if cls else ctx.owner_of(path, line)
+        ctx.edges.add(owner, node_id, "reads_env", line)
 
 
 def _run(ctx: AdapterContext) -> None:

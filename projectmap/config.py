@@ -62,7 +62,11 @@ class Config:
         upper = name.upper()
         return upper in SYSTEM_ENV or any(glob_to_regex(p.upper()).match(upper) for p in self.ignore_env)
 
+    scope_paths: frozenset[str] | None = None
+
     def is_ignored(self, rel_path: str) -> bool:
+        if self.scope_paths is not None and rel_path not in self.scope_paths:
+            return True
         if private(rel_path):
             return True
         return any(glob_to_regex(pattern).match(rel_path) for pattern in self.ignore)
@@ -138,9 +142,42 @@ def load_config(root: Path, path: Path | None = None) -> Config:
         return Config()
     return parse_config(yaml.safe_load(file.read_text(encoding="utf-8")))
 
+PUBLIC_CONFIG_ERROR = "Access scope configuration invalid; run local verify for details."
+PUBLIC_CONFIG_EXCEPTIONS = (yaml.YAMLError, ValueError, TypeError, KeyError, OSError, AttributeError)
+
+
+def load_config_public(root: Path) -> Config:
+    """Parse scope without exporting untrusted YAML snippets or raw path errors."""
+    try:
+        canonical=root.resolve()
+        file=canonical/CONFIG_PATH
+        if file.resolve()!=file:
+            raise ValueError(PUBLIC_CONFIG_ERROR)
+        return load_config(canonical)
+    except PUBLIC_CONFIG_EXCEPTIONS + (RuntimeError,):
+        raise ValueError(PUBLIC_CONFIG_ERROR) from None
+
+
+def public_config_failure(root: Path, exc: Exception) -> Exception:
+    # A YAML parser can include source text even if a concurrent editor has
+    # already repaired the file. Other scope validation errors are sanitized
+    # when the actual current configuration cannot be parsed.
+    if isinstance(exc,ValueError) and exc.args==(PUBLIC_CONFIG_ERROR,):
+        return exc
+    if isinstance(exc,yaml.YAMLError):
+        return ValueError(PUBLIC_CONFIG_ERROR)
+    if isinstance(exc,PUBLIC_CONFIG_EXCEPTIONS):
+        try:
+            load_config_public(root)
+        except ValueError:
+            return ValueError(PUBLIC_CONFIG_ERROR)
+    return exc
+
+
 def private(path):
     parts = path.replace(chr(92), "/").casefold().split("/")
     return (".codex" in parts or "private-sessions" in parts or
+            parts[-2:] == [".projectmap","annotation-adoption.json"] or
             parts[-1] in (".env", "private-terms.txt") or
             (parts[-1].startswith(".env.") and parts[-1] != ".env.example") or
             "/.projectmap/observations/" in "/" + "/".join(parts) or

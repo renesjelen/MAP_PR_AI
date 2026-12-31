@@ -119,8 +119,6 @@ def requests(tree, start):
             continue
         args = args.named_children
         url = string(args[0])
-        if not url.startswith('/'):
-            continue
         if fn.startswith('axios.') and fn[6:].upper() in METHOD:
             method = fn[6:].upper()
         elif re.fullmatch(r'(?:window\.)?fetch|(?:[\w$]+\.)?api(?:Json|Fetch|Request)?', fn):
@@ -139,7 +137,12 @@ def requests(tree, start):
             continue
         if method not in METHOD:
             continue
-        yield method, url, dict(via=fn, line=start+node.start_point[0], **event(node,bindings,start))
+        ev = dict(via=fn, line=start+node.start_point[0], **event(node,bindings,start))
+        if not url or (not url.startswith('/') and EXPRESSION.search(url)):
+            # Dynamic addresses are not evidence of any route, even if a prefix matches.
+            yield method, None, ev
+        elif url.startswith('/'):
+            yield method, url, ev
 
 
 def collect(root, files, contracts):
@@ -207,5 +210,8 @@ def collect(root, files, contracts):
             if tree.root_node.has_error:
                 gaps.append(p)
             for method, url, ev in requests(tree,start):
-                add(method,url,ev)
+                if url is None:
+                    gaps.append(p)
+                else:
+                    add(method,url,ev)
     return hits, sorted(set(gaps))

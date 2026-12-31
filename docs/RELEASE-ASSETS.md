@@ -1,3 +1,5 @@
+> RC6 Public Preview: for the current source distribution, evidence boundary and limits, see [release notes](releases/1.0.0-rc6.en.md). Earlier release-specific observations below remain historical.
+
 # Release assets / Файлы релиза 0.19.0
 
 Source-only alpha candidate. GitHub generates source archives from the tagged revision. The source and optional client files have MIT plus third-party notices. / Исходный alpha-кандидат; GitHub формирует архив исходников по тегу.

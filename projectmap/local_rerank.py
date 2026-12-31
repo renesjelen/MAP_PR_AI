@@ -8,7 +8,10 @@ import subprocess
 import sys
 import threading
 
-OUT = Path(__file__).resolve().parents[1] / "ai"
+# Set only by the owner to a trusted local directory containing model and packages.
+_DEFAULT_AI = Path(__file__).resolve().parents[1] / "ai"
+_external_ai = os.environ.get("PROJECTMAP_AI_HOME", "")
+OUT = Path(_external_ai) if Path(_external_ai).is_absolute() else _DEFAULT_AI
 MODEL = OUT / "bge-reranker-v2-m3"
 
 

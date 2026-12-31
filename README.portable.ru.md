@@ -1,3 +1,5 @@
+> Historical reference from earlier releases. For the source-only RC6 preview use [Quick start](docs/QUICKSTART.md) / [Быстрый старт](docs/QUICKSTART.ru.md). The portable runtime is not included.
+
 # MAP_PR_AI • переносимая карта кода для Windows x64
 
 После правки для проверки конкретной задачи достаточно одного запроса `change_context` с ID и `max_tokens=768`. При наличии этих сведений в свежем ответе повторять запрос не требуется. Сверьте выход за первоначальный план, решения, инциденты и незакрытые проверки. При смене клиента те же сведения доступны в `task_resume`. Проверьте источники. Отметка о проверке требует привязанного к ревью журнала.

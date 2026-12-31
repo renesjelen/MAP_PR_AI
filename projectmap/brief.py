@@ -6,7 +6,7 @@ from .budget import counter
 from .release import require
 
 ENABLED=('agent_start','task_resume','change_context','process_map')
-LEAN=frozenset(ENABLED+('task_context','context_many','get_symbol_source','trace_flow','detect_changes',
+LEAN=frozenset(ENABLED+('task_context','context_many','get_symbol_source','explore','trace_flow','detect_changes',
                         'project_health','project_commands','task_prepare'))
 OPTIONS={'max_tokens':dict(type='integer',minimum=384,maximum=8192),
          'since':dict(type='string',minLength=1,maxLength=600)}
@@ -33,6 +33,7 @@ def session(raw):
     review=s.get('review',{})
     state=dict(pick(s,'task','stage','map','next_tool','baseline_available','available_tasks'),
                **pick(c,'basis','pending','available'))
+    if c.get('scope_review'):state['scope_review']=c['scope_review']
     if 'stage' in s and s['stage']=='choose_task':
         state['choose_task']=True
     if review:
@@ -58,6 +59,12 @@ def session(raw):
     if 'action' in s:groups['action']=[s['action']]
     if s.get('plan'):groups['plan']=[pick(s['plan'],'requested','queries')]
     if s.get('handoff'):groups['handoff']=[pick(s['handoff'],'advisory','summary','next','at')]
+    if s.get('transfer_index'):
+        transfer=s['transfer_index']
+        state['missing_references']=transfer['missing_references']
+        state['historic_refs']=transfer['historic']
+        groups.setdefault('handoff',[]).extend(
+            pick(r,'kind','path','line','currentness') for r in transfer['references'])
     groups['tasks']=s.get('tasks',[]) if s.get('stage')=='choose_task' else []
     groups['behavior']=review.get('behavior',[])
     overview=raw.get('overview',{})
@@ -123,7 +130,7 @@ def render(root,name,args,raw):
     if count(wire(packet()))>budget:
         # Oversized identifiers or very small byte budgets must fail visibly.
         return wire(dict(tool=name,view='details_required',partial=True,unit=unit,
-                         release_authorized=False,**pick(state,'pending','stage','runtime_verified')))
+                         release_authorized=False,**pick(state,'pending','stage','next_tool','outside_plan','scope_review','runtime_verified')))
     stopped=set()
     schedule=[('routes',i) for i in range(min(len(parts.get('routes',[])),25))]
     schedule.extend((k,i) for i in range(min(25,max(map(len,parts.values()),default=0)))

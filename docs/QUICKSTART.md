@@ -1,54 +1,37 @@
-# Quick start — MAP_PR_AI on Windows
+# Quick start — 1.0.0-rc6
 
-[Русский](QUICKSTART.ru.md) · [Docs](README.md)
-
-## 1. Prepare the source checkout
-
-Use a regular Windows PowerShell, Python 3.10+ and Git. No administrator privileges are required for an ordinary source checkout. From the repository directory:
+Source distribution; Python 3.10+. Start on a disposable project copy, with models disabled. Parser acquisition may need network access.
 
 ```powershell
 py -3.10 -m venv .venv
-$py = Resolve-Path .venv\Scripts\python.exe
-& $py -m pip install -e ".[tokens]"
-& $py -m projectmap version
-```
-
-This installs the Python dependencies; initial grammar downloads require network access. The portable Windows distribution is separate, not included. Other platforms have not undergone full validation.
-
-## 2. Explore a disposable demo
-
-```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[tokens,scip]"
 $root = Join-Path $env:TEMP ("map-pr-ai-demo-" + [guid]::NewGuid().ToString("N"))
 Copy-Item -Recurse examples\onboarding $root
-& $py map.py setup --root $root
-& $py map.py call --root $root agent_start --max-tokens 768
-& $py map.py call --root $root task_context --query "Where is the cart total computed?"
-& $py map.py verify --root $root
-Start-Process (Join-Path $root ".projectmap\out\map.html")
+.\.venv\Scripts\python.exe map.py version
+.\.venv\Scripts\python.exe map.py setup --root $root --no-models
+.\.venv\Scripts\python.exe map.py call --root $root --no-models agent_start --max-tokens 768
 ```
 
-Setup creates or uses the project configuration and updates generated artifacts in the target directory. Only use a trusted, isolated test project first; review exclusions before indexing private source. Do not commit generated indexes.
+For Linux/macOS, substitute the virtual environment's bin/python and shell commands. Full clean-platform qualification remains open.
 
-## 3. Connect the agent
+## MCP configuration
+
+Build a local wheel and generate the configuration for your client.
 
 ```powershell
-& $py map.py mcp-config --root $root
+.\.venv\Scripts\python.exe -m pip wheel --no-deps . -w dist
+$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc6-py3-none-any.whl).Path
+.\.venv\Scripts\python.exe map.py mcp-config --root $root --no-models --uvx-from $wheel
 ```
 
-Copy the printed TOML or JSON for your client. It contains local paths and the command running MCP over stdio. Do not share that generated configuration publicly. The optional automatic install flag changes the target's client configuration: inspect before opting in. MCP is not required for CLI use.
+The generated configuration uses uvx and that exact local wheel; install uv separately and keep the wheel immutable. Alternatively, configure the local stdio server with the venv's absolute map-pr-ai executable and arguments ["mcp","--root","<absolute project path>","--no-models"]. Review the configuration before adding it. Client settings, history import and local models are explicit opt-ins. The separate client/ wrapper targets a portable runtime and is included as source only.
 
-## 4. Work with source evidence
+## Working with a live map
 
-Start with `agent_start`, narrow the question with `task_context`, then use precise symbols and source positions. For a known call, request `get_symbol_source` with `query` and `at` (1-based call line). If no unique target can be established, inspect the source manually. Before edits, preserve the current graph baseline; inspect changes before updating it. Run the project's tests yourself and record the results separately.
+1. Start with agent_start; resume existing work by task ID.
+2. Before editing, save task_prepare with the relevant scope and check IDs/approved commands.
+3. Save change_review before updating the index; confirm evidence against actual source.
+4. Explicitly run trusted commands through run-check; inspect rerun-plan and actual results.
+5. Save checkpoint-task; inspect handoff-bundle and validate with --strict. A checkpoint is not a successful test or independent attestation.
 
-## Troubleshooting
-
-| Symptom | Action |
-|---|---|
-| Cannot find projectmap | Verify the checkout directory and virtual environment; reinstall editable package |
-| Missing grammar | Check connectivity and parser cache; missing parser may leave only file-level evidence |
-| No hosted LLM or Ollama | Structural navigation still works; do not enable optional semantic model unless configured |
-| Missing or stale map | Check target and exclusions; compare changes before rebuilding; then run update and verify |
-| Unresolved name | Give the exact path and position; ambiguity is not permission to change a guessed target |
-
-See [workflow](AGENT-WORKFLOW.md), [examples](EXAMPLES.md), and [security](../SECURITY.md).
+[RC6 release notes](releases/1.0.0-rc6.en.md).

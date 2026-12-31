@@ -1,3 +1,5 @@
+> Historical reference from earlier releases. For the source-only RC6 preview use [Quick start](docs/QUICKSTART.md) / [Быстрый старт](docs/QUICKSTART.ru.md). The portable runtime is not included.
+
 ## Карта проекта MAP_PR_AI
 
 - При первом входе вызови agent_start(max_tokens=768) через MCP либо & '{MAP}' call --root . agent_start --max-tokens 768. Сверь state, sections и omitted. Если нужны подробности, убери max_tokens и since. Повтор с since=receipt уместен только для того же запроса при наличии сохранённой сводки в контексте. В новой сессии начни без since. Данные прежней смены сверяй с текущим состоянием. Инструкции владельца проекта и имеющийся протокол выпуска сохраняют силу.

@@ -5,9 +5,9 @@ from collections import Counter
 from pathlib import Path
 import re
 
-from .config import load_config, private
+from .config import load_config, load_config_public, private
 from .context import tracked_files
-from .freshness import MODEL, WORKFLOW, local, verify
+from .freshness import MODEL, WORKFLOW, local, verify_public
 from .languages import language_of
 from .paths import is_test_path
 from .release import read_json, require, words
@@ -56,18 +56,21 @@ def instructions(root, paths):
 
 
 def health(root):
-    cfg=load_config(root)
+    cfg=load_config_public(root)
     if not local(root,cfg.graph).is_file():
         return dict(ok=False,status='not_indexed',next='Проверить исключения, выполнить init при отсутствии конфига и update на исходной версии.')
     try:
-        value=verify(root)
-    except (ValueError,TypeError,KeyError,OSError) as exc:
-        return dict(ok=False,status='invalid',errors=[str(exc)])
+        value=verify_public(root)
+    except (ValueError,TypeError,KeyError,OSError):
+        return dict(ok=False,status='invalid',errors=['Public verification failed; run local verify for details'])
     changed={k:len(v) for k,v in value.get('changes',{}).items() if v}
-    status='current' if value['ok'] else 'changed' if changed else 'unverified'
+    status='current' if value['ok'] else 'changed' if changed or value.get('stale_inputs') else 'unverified'
     missing, total = value.get('unfinished'), value.get('rows')
+    scope_unresolved=bool(value.get('scope_unresolved'))
     descriptions = dict(total=total, unfinished=missing,
-                        complete=missing == 0 if missing is not None else None)
+                        complete=missing == 0 and not scope_unresolved if missing is not None else None)
+    if scope_unresolved:
+        descriptions['scope_unresolved']=True
     if missing:
         descriptions['action'] = 'Есть незаполненные описания. Сверить смысл с авторской документацией и кодом.'
     return dict(ok=value['ok'],status=status,revision=value.get('revision'),changes=changed,errors=value.get('errors',[])[:6],

@@ -45,6 +45,14 @@ def registrations(tree):
         yield selector.attr.upper(), uri.value, target, call.lineno
 
 
+def _routes(text):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return
+    yield from registrations(tree)
+
+
 def run(ctx):
     linked = 0
     for path in ctx.paths('.py'):
@@ -53,11 +61,8 @@ def run(ctx):
         text = ctx.text(path)
         if not text or 'aiohttp' not in text:
             continue
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
-            continue
-        for method, url, target, number in registrations(tree):
+        routes = ctx.scan('aiohttp', path, (str, str, str, int), lambda: _routes(text))
+        for method, url, target, number in routes:
             handler = symbol_id(path, target)
             if handler not in ctx.nodes:
                 continue

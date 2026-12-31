@@ -10,6 +10,9 @@ from .knowledge_tools import page
 
 DB = {'db','session','conn','connection','cur','cursor','raw','sa_conn'}
 SQL = re.compile(r'^\s*(DELETE\s+FROM|UPDATE|INSERT\s+INTO|SELECT)\s+["\x60\[]?([A-Za-z_]\w*)\b',re.I)
+# Deliberately only unqualified, simple single-table SELECT projections.
+READ_TABLE = re.compile(r'^\s*SELECT\s+(?:\*|[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+FROM\s+([A-Za-z_]\w*)\s*(?=WHERE\b|ORDER\s+BY\b|LIMIT\b|;?\s*$)',re.I)
+BEGIN = re.compile(r'^\s*BEGIN(?:\s+(?:DEFERRED|IMMEDIATE|EXCLUSIVE))?(?:\s+TRANSACTION)?\s*;?\s*$',re.I)
 STEPS = {'add':'insert','add_all':'insert','delete':'delete','merge':'merge','get':'read',
          'query':'read','refresh':'read','commit':'commit','rollback':'rollback','flush':'flush'}
 SKIP = (ast.ClassDef,ast.Lambda,ast.FunctionDef,ast.AsyncFunctionDef)
@@ -57,6 +60,14 @@ def operation(call):
         if verb=='text' and expr.args:
             expr=expr.args[0]
     if isinstance(expr,ast.Constant) and isinstance(expr.value,str):
+        if BEGIN.fullmatch(expr.value):
+            return 'begin',function,None
+        if re.match(r'^\s*SELECT\b',expr.value,re.I):
+            m=READ_TABLE.match(expr.value)
+            # Do not name a table if later SQL contains a join, nested SELECT or UNION.
+            if m and not re.search(r'\b(?:JOIN|SELECT|UNION|INTERSECT|EXCEPT|FROM)\b',expr.value[m.end():],re.I):
+                return 'read',function,m[1]
+            return 'read',function,None
         m=SQL.match(expr.value)
         if m:
             op=m[1].lower().split()[0]
@@ -271,7 +282,7 @@ NOTES={'local_declaration':'локальный обработчик, внешн�
        'no_effect_found':'операции не распознаны','partial_call_graph':'часть вызовов не раскрыта',
        'unknown_sql':'есть неразобранный SQL','no_unique_http_test':'нет однозначной связи с HTTP-тестом',
        'evidence_limit':'достигнут лимит примеров'}
-KINDS={'read':'чтение','delete':'удаление','file_delete':'удаление файлов','insert':'добавление',
+KINDS={'begin':'BEGIN','read':'чтение','delete':'удаление','file_delete':'удаление файлов','insert':'добавление',
        'update':'изменение','merge':'слияние','rollback':'откат','commit':'фиксация','flush':'flush',
        'sql_unknown':'вид SQL не определён'}
 

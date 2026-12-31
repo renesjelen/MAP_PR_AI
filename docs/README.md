@@ -14,7 +14,7 @@
 | Verification | [0.19.0](VERIFICATION-0.19.0.md) | [0.19.0](VERIFICATION-0.19.0.ru.md) |
 | Project origins | [History](HISTORY.md) | [История](HISTORY.ru.md) |
 | Security | [Security](../SECURITY.md) | [Безопасность](../SECURITY.ru.md) |
-| Current release / Текущая версия | [0.19.0](releases/0.19.0.en.md) | [0.19.0](releases/RELEASE-0.19.0.md) |
+| Current release / Текущая версия | [1.0.0-rc6](releases/1.0.0-rc6.en.md) | [1.0.0-rc6](releases/1.0.0-rc6.ru.md) |
 | Release assets / Файлы релиза | [Asset and checksum status (EN/RU)](RELEASE-ASSETS.md) | [Комплекты](RELEASE-ASSETS.md) |
 | Older releases | [Changelog](../CHANGELOG.md) | [История](../CHANGELOG.ru.md) |
 | Archived original portable instructions | [Russian original](../README.portable.ru.md) | [Руководство](../README.portable.ru.md) |
