@@ -45,6 +45,7 @@ Copy-Item -Recurse examples\onboarding $root
 - [Работа агента](docs/AGENT-WORKFLOW.ru.md), [архитектура](docs/ARCHITECTURE.ru.md), [примеры](docs/EXAMPLES.ru.md) (справочные материалы прошлых версий; команды берите из текущего быстрого старта)
 - [История проекта](docs/HISTORY.ru.md), [инженерный журнал: от BSL Atlas и DepMap до MAP_PR_AI](https://patola.ru/journal/ai-code-map-bsl-atlas-to-spannercg)
 - [История изменений](CHANGELOG.ru.md), [безопасность](SECURITY.ru.md), [участие в проекте](CONTRIBUTING.ru.md)
+- [Правила общения](CODE_OF_CONDUCT.md), [метаданные цитирования](CITATION.cff)
 
 MAP_PR_AI вырос из работы с 1С/BSL, DepMap и [SKKKK](https://github.com/renesjelen/SKKKK). Родственные подходы: [Google SpannerCG](https://github.com/cloudspannerecosystem/spannercg), [CodeGraph](https://github.com/colbymchenry/codegraph). Контролируемого испытания на превосходство не проводилось.
 

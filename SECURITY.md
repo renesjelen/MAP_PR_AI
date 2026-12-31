@@ -11,3 +11,7 @@ Project files, index databases, generated graphs, chat/session imports, local pa
 - History/Codex ingestion is opt-in. Do not commit generated session files or private terms.
 
 Before a public release, perform a complete provenance, dependency and notice audit; exercise the clean installation; run the secret scanner against tracked files and history. Report suspected security issues privately to the repository owner, without uploading reproductions containing customer data.
+
+## Private vulnerability reporting
+
+Use [GitHub Security Advisories](https://github.com/renesjelen/MAP_PR_AI/security/advisories) and choose **Report a vulnerability** to submit a private report. Include the affected revision, impact, prerequisites and a minimal reproduction with synthetic data. Do not publish exploit details, credentials, real project indexes or session records in public issues. Acknowledge and coordinate disclosure with the maintainer; no fixed response-time or security-certification guarantee is made.

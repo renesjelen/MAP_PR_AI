@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use MAP_PR_AI in research, cite this software repository and specify the release and revision used.
+title: "MAP_PR_AI: Living Engineering Memory for AI Agents"
+type: software
+authors:
+  - name: renesjelen
+repository-code: https://github.com/renesjelen/MAP_PR_AI
+url: https://patola.ru/journal/ai-code-map-bsl-atlas-to-spannercg
+license: MIT
+keywords:
+  - engineering memory
+  - code graph
+  - code intelligence
+  - static analysis
+  - AI coding agents
+  - Model Context Protocol

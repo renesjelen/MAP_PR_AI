@@ -45,6 +45,7 @@ The full candidate was checked against its file manifest. A full RC6 regression 
 - [Agent workflow](docs/AGENT-WORKFLOW.md), [architecture](docs/ARCHITECTURE.md), [examples](docs/EXAMPLES.md) (earlier-version reference; see current quick start for commands)
 - [Project history](docs/HISTORY.md), [engineering journal](https://patola.ru/journal/ai-code-map-bsl-atlas-to-spannercg)
 - [Changelog](CHANGELOG.md), [security](SECURITY.md), [contribution guide](CONTRIBUTING.md)
+- [Code of conduct](CODE_OF_CONDUCT.md), [citation metadata](CITATION.cff)
 
 MAP_PR_AI grew out of work with 1C/BSL, DepMap and [SKKKK](https://github.com/renesjelen/SKKKK). Related approaches include [Google SpannerCG](https://github.com/cloudspannerecosystem/spannercg) and [CodeGraph](https://github.com/colbymchenry/codegraph); there is no controlled superiority claim.
 
