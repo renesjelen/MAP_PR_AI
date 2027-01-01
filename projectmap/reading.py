@@ -26,6 +26,7 @@ class Delivery:
     view: str
     next_offset: int | None
     ticket: str | None
+    invalidated: tuple[int, ...] = ()
 
 
 class ReadingClient:
@@ -65,6 +66,8 @@ class ReadingClient:
         self._pending = None
         if not isinstance(received, str) or _digest(received) != pending[1]:
             return False
+        for key in pending[3]:
+            self._seen.pop(key, None)
         for key in pending[2]:
             self._seen[key] = None
             self._seen.move_to_end(key)
@@ -79,6 +82,8 @@ class ReadingClient:
         if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{64}", revision):
             raise ValueError("Missing or invalid file revision")
         path_key = _digest(path)
+        retired = tuple(k for k in self._seen if k[0]==path_key and k[1]!=revision) if self._enabled else ()
+        invalidated = tuple(sorted({k[2] for k in retired}))
         keys, visible, numbers = [], [], []
         reused = last = 0
         for n, line in rows:
@@ -101,13 +106,18 @@ class ReadingClient:
             label += f" remaining={remaining} next_offset={next_offset}"
         if fragments:
             label += " fragments=" + ",".join(str(i) for i in sorted(fragments) if i in numbers)
+        if invalidated:
+            # Old acknowledged coordinates are no longer current evidence;
+            # this is not a claim that the physical source lines were deleted.
+            label += " invalidated_prior_rows=" + ",".join(map(str, invalidated[:16]))
+            if len(invalidated)>16:label += f" (+{len(invalidated)-16}; full list in Delivery.invalidated)"
         text = "\n".join([label, *visible])
         ticket = None
-        if keys:
+        if keys or retired:
             ticket = secrets.token_hex(16)
-            self._pending = (ticket, _digest(text), tuple(keys[-self._capacity:]))
+            self._pending = (ticket, _digest(text), tuple(keys[-self._capacity:]), retired)
         return Delivery(text, path, tuple(numbers), reused,
-                        "source" if visible else "unchanged", next_offset, ticket)
+                        "source" if visible else "unchanged", next_offset, ticket, invalidated)
 
     def source(self, query, *, at=None, at_utf16=None, receiver=None, focus=None, radius=2, offset=0, max_tokens=768, force=False):
         """One checked get_symbol_source per request, including repeated reads."""

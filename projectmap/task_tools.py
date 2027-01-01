@@ -25,7 +25,7 @@ TOOLS = [
     ("trace_flow", "Кратчайший путь вызовов от query до target.", {"query": Q, "target": Q, "depth": INT}),
     ("detect_changes", "Изменения относительно индекса и их влияние. До переиндексации.", {"routes":{"type":"boolean","default":False}}),
     ("task_context", "Текст задачи или имена. Бюджет o200k_base, без токенизатора консервативно по байтам.",
-     {"query": Q, "max_tokens": {"type": "integer", "minimum": 64, "maximum": 8192}, "focus": Q, "graph_rank":{"type":"boolean","default":False}, "offset": INT, "since": dict(Q, description="Continuation receipt for the same query and visible snapshot")}),
+     {"query": Q, "max_tokens": {"type": "integer", "minimum": 64, "maximum": 8192}, "focus": Q, "graph_rank":{"type":"boolean","default":False}, "offset": INT, "since": dict(Q, description="Continuation receipt for the same query and visible snapshot"), "view": {"type":"string","enum":["candidates","action"]}, "session": Q, "source_since": Q, "task": Q}),
 ]
 REQUIRED = {"context_many": ["queries"], "trace_flow": ["query", "target"], "explore": []}
 CALLS = {"calls", "calls_ref"}
@@ -495,6 +495,9 @@ def _variants(g, ordered, query, focus, count, budget, args=None):
 def task_context(g, args):
     from projectmap.budget import counter
     from .context_pages import facet_query, diverse, candidate_page
+    if args.get("view")=="action":
+        from .action_context import action_packet
+        return action_packet(g,args)
     budget = min(8192, max(64, int(args.get("max_tokens", 500))))
     count = counter(g.root)
     query = args["query"].strip()

@@ -190,6 +190,10 @@ def profile_task(g, args, search):
             raise ValueError('В проекте нет release.json')
         return search(g, args)
     name, profile = selected(g, args)
+    if args.get("view")=="action":
+        # Action is a structured packet. Prefixing arbitrary text would break
+        # JSON and its whole-packet budget; the scoped graph and receipt bind it.
+        return search(scoped_graph(g, profile), dict(args, profile=name))
     prefix = f"[{name} / {profile['version']}]"
     count = counter(g.root)
     budget = min(8192, max(64, int(args.get('max_tokens', 500))))
