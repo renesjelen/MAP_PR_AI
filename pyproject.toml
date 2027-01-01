@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "projectmap"
-version = "1.0.0rc6"
+version = "1.0.0rc7"
 description = "Карта любого проекта: граф кода, интерфейсов, данных, настроек, тестов и истории, с проверкой полноты"
 readme = "README.md"
 requires-python = ">=3.10"

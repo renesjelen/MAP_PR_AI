@@ -1,4 +1,4 @@
-# Quick start — 1.0.0-rc6
+# Quick start — 1.0.0-rc7
 
 Source distribution; Python 3.10+. Start on a disposable project copy, with models disabled. Parser acquisition may need network access.
 
@@ -20,7 +20,7 @@ Build a local wheel and generate the configuration for your client.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip wheel --no-deps . -w dist
-$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc6-py3-none-any.whl).Path
+$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc7-py3-none-any.whl).Path
 .\.venv\Scripts\python.exe map.py mcp-config --root $root --no-models --uvx-from $wheel
 ```
 
@@ -34,4 +34,4 @@ The generated configuration uses uvx and that exact local wheel; install uv sepa
 4. Explicitly run trusted commands through run-check; inspect rerun-plan and actual results.
 5. Save checkpoint-task; inspect handoff-bundle and validate with --strict. A checkpoint is not a successful test or independent attestation.
 
-[RC6 release notes](releases/1.0.0-rc6.en.md).
+[RC7 release notes](releases/1.0.0-rc7.en.md).

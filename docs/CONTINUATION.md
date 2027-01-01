@@ -7,11 +7,11 @@ No service, hook or transcript collector is installed. These commands do not run
 - python map.py explain-line --root ROOT --path app.py --line 4
   reports a committed line and possible tasks whose plans requested that path and whose latest handoff matches the current file digest. These are file-level candidates, never proof of authorship or intent. Read task_resume for the selected task. Changed files are withheld.
 - python map.py rerun-plan --root ROOT --task fix
-  lists changed declared inputs and the last two validated registered results for the same contract if retained. Local file modification time orders prior records. A transition is historical. Check current_status and rerun_required separately.
+  lists changed declared inputs and the last two validated registered results for the same contract if retained. Only previous committed evidence indexes (digest-verified archives) and matching verified receipts qualify. Local receipt modification time orders prior records. A transition is historical. Check current_status and rerun_required separately.
 - python map.py ts-links --root ROOT --index path/to/index.scip
-  needs the scip extra. The report maps TypeScript references to unique local definitions by SCIP identity, path, one-based line and name. incoming contains zero-based indices into references. Columns are zero-based in the stated SCIP position encoding. Documents must match the indexed sources. If no text is embedded, freshness of the external index cannot be verified. Treat every match as advisory. No call edges are inserted. Missing or ambiguous definitions remain unresolved.
+  needs the scip extra. The report maps TypeScript references to unique local definitions by SCIP identity, path, one-based line and name. incoming contains zero-based indices into references. Columns are zero-based in the stated SCIP position encoding. Documents must match the indexed sources. Empty ranges are not references. If no text is embedded, freshness of the external index cannot be verified; the report marks source and definition text matches separately. Treat every match as advisory. No call edges are inserted. Missing or ambiguous definitions remain unresolved.
 - python map.py takeover-pair --root ROOT --left left.json --right right.json
-  reads two project-relative JSON files. Use the same starting snapshot, task, model, budget and list of known files, with different condition names. The experiment runner supplies these records. Include setup and update costs as map events. Every non-finish event counts as one tool call. Edits supply different source digests for a meaningful change. Steps start at one. Tokens include input and output, delta is right minus left. Reported outcomes are not independent acceptance.
+  reads two project-relative JSON files. Use the same starting snapshot, task, model, budget and list of known files, with distinct non-empty condition names and unique non-empty known paths. The experiment runner supplies these records. Include setup and update costs as map events. Every non-finish event counts as one tool call. Edits supply different source digests for a meaningful change. Steps start at one. Tokens include input and output, delta is right minus left. Reported outcomes are not independent acceptance.
 
 Example of one side of a pair
 
@@ -30,3 +30,13 @@ Example of one side of a pair
 ```
 
 Design references include Aider repo map ranking, Entire CLI attribution, Agentcheckpoint verification, agent-handoff-debt lifecycle events and Ariadne Graph mixed-index navigation. These are local implementations with no additional runtime dependency on those projects.
+
+## Design references (reviewed revisions)
+
+- [Aider](https://github.com/Aider-AI/aider/tree/5dc9490bb35f9729ef2c95d00a19ccd30c26339c): repo-map context budget and adaptive selection.
+- [Entire CLI](https://github.com/entireio/cli/tree/dfdbf256aea331ffe43e6c7f5899f2e0cb8348ce): history and line attribution.
+- [Agentcheckpoint](https://github.com/hwl668/Agentcheckpoint/tree/25726feb74f02850d7e2313521d8eeaeae674983): checkpoint and verification history.
+- [agent-handoff-debt](https://github.com/anjilab/agent-handoff-debt/tree/7ae51d0b8e9d0d85c4326dc7eab4bcd9de560e78): controlled comparison of continuation costs.
+- [Ariadne Graph](https://github.com/KushagraLabs/ariadne-graph/tree/a9367d8d6f7c61954b78e64a6c16b44313ad2d2b): mixed-index navigation.
+
+These are design references, not bundled dependencies. The mechanism boundaries above are specific to MAP_PR_AI.

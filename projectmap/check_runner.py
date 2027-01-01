@@ -304,24 +304,46 @@ def run(root, task, check):
 
 
 def _comparison(root, home, task, key, plan, current):
-    # Only registered observations with the same validated runner contract.
-    pattern = re.compile(r'bound-[0-9a-f]{64}\.json')
+    """Previous committed index entries, never orphaned observation files."""
+    from hashlib import sha256
+    archive_pattern = re.compile(r'archive-[0-9a-f]{64}\.json')
+    receipt_pattern = re.compile(r'bound-[0-9a-f]{64}\.json')
     latest = None
-    for path in home.glob('bound-*.json'):
-        if not pattern.fullmatch(path.name):
+    for archive in home.glob('archive-*.json'):
+        if not archive_pattern.fullmatch(archive.name):
             continue
         try:
-            path = local(root, path.relative_to(root).as_posix())
+            archive = local(root, archive.relative_to(root).as_posix())
+            if archive.stat().st_size > 2_000_000:
+                continue
+            raw = archive.read_bytes()
+            if archive.name != 'archive-' + sha256(raw).hexdigest() + '.json':
+                continue
+            index = json.loads(raw)
+            if index.get('schema') != 1 or index.get('task') != task:
+                continue
+            entry = index['checks'].get(key, {})
+            name = entry.get('log', '')
+            if not isinstance(name, str) or not receipt_pattern.fullmatch(name):
+                continue
+            path = local(root, (home / name).relative_to(root).as_posix())
             stat = path.stat()
             if stat.st_size > 128000:
                 continue
-            row = json.loads(path.read_bytes())
+            body = path.read_bytes()
+            if sha256(body).hexdigest() != entry.get('sha256'):
+                continue
+            row = json.loads(body)
             if (isinstance(row, dict) and row.get('task') == task and row.get('check') == key
-                    and path.name == 'bound-'+worklog.digest(row)+'.json'
+                    and name == 'bound-'+worklog.digest(row)+'.json'
+                    and row.get('status') == entry.get('status')
+                    and row.get('snapshot') == index.get('snapshot')
+                    and row.get('review_digest') == index.get('review_digest')
                     and row.get('execution') != current['execution']
+                    and worklog.valid_artifact(root,task,row)
                     and valid_execution(root, task, row, plan)):
                 latest = max(latest or (), (stat.st_mtime_ns, path.name, row['status']))
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
     return latest[-1] if latest else None
 

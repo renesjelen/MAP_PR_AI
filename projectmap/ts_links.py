@@ -23,6 +23,7 @@ def decode(g, index):
     references = set()
     seen = set()
     embedded = 0
+    matched_text = set()
     for doc in index.documents:
         path = doc.relative_path.replace('\\', '/')
         if not path.endswith(('.ts','.tsx','.mts','.cts')):
@@ -32,6 +33,8 @@ def decode(g, index):
         text = _checked(g, path)
         require(not doc.text or doc.text.replace('\r\n','\n') == text.replace('\r\n','\n'), STALE)
         embedded += bool(doc.text)
+        if doc.text:
+            matched_text.add(path)
         encoding = doc.position_encoding
         if not encoding and meta.tool_info.name == 'scip-typescript':
             encoding = 2
@@ -44,11 +47,16 @@ def decode(g, index):
                 continue
             row, a, end, b = _range(occ)
             require(0 <= row <= end < len(lines) and min(a,b) >= 0, INVALID)
-            if row != end:
+            require(a*unit <= len(lines[row].encode(codec)) and
+                    b*unit <= len(lines[end].encode(codec)) and
+                    (row != end or a <= b), INVALID)
+            if row != end or a == b:
                 continue
             raw = lines[row].encode(codec)
-            require(a <= b and b*unit <= len(raw), INVALID)
-            name = raw[a*unit:b*unit].decode(codec)
+            try:
+                name = raw[a*unit:b*unit].decode(codec)
+            except UnicodeError as exc:
+                raise ValueError(INVALID) from exc
             key = (path if occ.symbol.startswith('local ') else '', occ.symbol)
             if occ.symbol_roles & 1:
                 ids = nodes[path, row+1, name]
@@ -65,8 +73,11 @@ def decode(g, index):
         target = choices[0]
         reverse[target].append(len(rows))
         rows.append(dict(path=path, line=line, start=start, end=end,
-                         position_encoding=encoding, target=target))
+                         position_encoding=encoding, target=target,
+                         source_text_matched=path in matched_text,
+                         definition_text_matched=g.nodes[target]['path'] in matched_text))
     return dict(status='advisory', documents=len(seen), embedded_texts=embedded,
+                external_index_freshness=('embedded_texts_match' if embedded == len(seen) else 'not_fully_verified'),
                 unresolved=len(references)-len(rows), references=rows, incoming=dict(reverse))
 
 

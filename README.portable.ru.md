@@ -1,4 +1,4 @@
-> Historical reference from earlier releases. For the source-only RC6 preview use [Quick start](docs/QUICKSTART.md) / [Быстрый старт](docs/QUICKSTART.ru.md). The portable runtime is not included.
+> Historical reference from earlier releases. For the source-only RC7 main preview use [Quick start](docs/QUICKSTART.md) / [Быстрый старт](docs/QUICKSTART.ru.md). The portable runtime is not included.
 
 # MAP_PR_AI • переносимая карта кода для Windows x64
 

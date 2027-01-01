@@ -199,7 +199,7 @@ def test_mcp_works_over_stdio_like_a_real_client(repo):
     assert [m["id"] for m in lines] == [1, 2] and "pong" in lines[1]["result"]["content"][0]["text"]
 
 
-def test_task_bundle_and_path(server):
+def test_task_bundle_and_path(server, monkeypatch):
     bundle = _call(server, "context_many", queries=["helper", "pong", "helper"])
     assert bundle.count("правка app/util.py") == 1
     assert "helper@:6" in bundle and "pong@:1" in bundle
@@ -207,7 +207,16 @@ def test_task_bundle_and_path(server):
     assert "app/util.py:6" in route and "pong" in route
     assert "нет пути" in _call(server, "trace_flow", query="pong", target="helper")
     assert "pong" in _call(server, "task_context", query="pong")
-    assert len(_call(server, "task_context", query="helper", max_tokens=64).encode()) <= 64
+    from projectmap.budget import counter
+    response = _call(server, "task_context", query="helper", max_tokens=64)
+    assert counter(server.root)(response) <= 64
+    try:
+        with monkeypatch.context() as m:
+            m.delenv("TIKTOKEN_CACHE_DIR", raising=False)
+            counter.cache_clear()
+            assert len(_call(server, "task_context", query="helper", max_tokens=64).encode()) <= 64
+    finally:
+        counter.cache_clear()
 
 
 def test_source_and_changes(server):

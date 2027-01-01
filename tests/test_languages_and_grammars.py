@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -51,8 +52,15 @@ def ready():
 
 def test_grammars_live_in_the_project_cache(ready):
     cache = grammars.configure(ROOT)
-    assert cache == (ROOT / grammars.CACHE_DIR).resolve() and cache.is_dir()
+    expected = Path(os.environ[grammars.CACHE_ENV]) if os.environ.get(grammars.CACHE_ENV) else ROOT / grammars.CACHE_DIR
+    assert cache == expected.resolve() and cache.is_dir()
     assert {"go", "java"} <= grammars.downloaded(ROOT)
+
+
+def test_grammar_cache_defaults_to_project(tmp_path, monkeypatch):
+    monkeypatch.delenv(grammars.CACHE_ENV, raising=False)
+    cache = grammars.configure(tmp_path)
+    assert cache == (tmp_path / grammars.CACHE_DIR).resolve() and cache.is_dir()
 
 
 def test_parser_parses_code_without_errors(ready):

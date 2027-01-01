@@ -5,7 +5,10 @@ import pytest
 from projectmap import handoff_bundle as hb
 
 def payload(root,task,version=1,authority=None):
-    return dict(schema=1,task=task,basis=dict(authority=authority,map_verified=True,visible_inputs_sha256=str(version)),stage='review',goals=[{'status':'UNKNOWN'}],constraints=[],decisions=[],verified_facts=[],checks=[{'id':'case/open','status':'NOT RUN'}],blockers=['case/open'],hypotheses=[],questions=[],risks=[],last_result=[{'status':'UNKNOWN'}],next_effect_refs=[],next_safe_step={'tool':'change_context','args':{'task':task},'expected_effect':'Inspect'},release_authorized=False,tests_executed=False,business_rule_verified=False)
+    from projectmap.transfer import assess
+    result=dict(schema=1,task=task,basis=dict(authority=authority,map_verified=True,visible_inputs_sha256=str(version),scope_limited=authority is not None),record_ids={},stage='review',goals=[{'status':'UNKNOWN'}],constraints=[],decisions=[],verified_facts=[],checks=[{'id':'case/open','status':'NOT RUN'}],blockers=['case/open'],hypotheses=[],questions=[],risks=[],last_result=[{'status':'UNKNOWN'}],next_effect_refs=[],next_safe_step={'tool':'change_context','args':{'task':task},'expected_effect':'Inspect'},release_authorized=False,tests_executed=False,business_rule_verified=False)
+    result['transfer']=assess(result)
+    return result
 
 def fixture(monkeypatch,tmp_path):
     root=tmp_path.resolve();state={'version':1,'scope':None}

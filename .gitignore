@@ -3,6 +3,7 @@
 **/.projectmap/out/
 **/.projectmap/private-sessions/
 **/.projectmap/grammars/
+**/.projectmap/observations/
 **/.projectmap/private-terms.txt
 **/.projectmap/*.sqlite*
 **/.projectmap/*.db*

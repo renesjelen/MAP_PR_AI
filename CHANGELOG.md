@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc7 — Main source preview (2027-01-01)
+
+Continuation and navigation improvements from RC6: budgeted exact-name variants, Git line attribution candidates, registered check-history comparisons, experiment pair reports and advisory TypeScript SCIP references. Preserve independent evidence boundaries; reject orphaned receipts, empty spans and malformed comparisons. See [RC7 notes](docs/releases/1.0.0-rc7.en.md).
+
 ## 1.0.0-rc6 — Public Preview (2026-12-31)
 
 Integrated candidate, source-only release; see [RC6 notes](docs/releases/1.0.0-rc6.en.md). Full regression and independent acceptance pending.

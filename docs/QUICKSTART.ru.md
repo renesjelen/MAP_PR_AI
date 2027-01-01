@@ -1,4 +1,4 @@
-# Быстрый старт — 1.0.0-rc6
+# Быстрый старт — 1.0.0-rc7
 
 Исходная поставка, Python 3.10+. Начните с отдельной копии проекта, без запросов к моделям. Для получения грамматик может потребоваться интернет.
 
@@ -20,7 +20,7 @@ Copy-Item -Recurse examples\onboarding $root
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip wheel --no-deps . -w dist
-$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc6-py3-none-any.whl).Path
+$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc7-py3-none-any.whl).Path
 .\.venv\Scripts\python.exe map.py mcp-config --root $root --no-models --uvx-from $wheel
 ```
 
@@ -34,4 +34,4 @@ $wheel = (Resolve-Path .\dist\projectmap-1.0.0rc6-py3-none-any.whl).Path
 4. Запускайте доверенные команды явно через run-check, сверяйте rerun-plan и фактические результаты.
 5. Сохраните checkpoint-task; проверьте handoff-bundle с --strict. Контрольная точка не означает прохождение теста или независимую приёмку.
 
-[Ограничения RC6](releases/1.0.0-rc6.ru.md).
+[Ограничения RC7](releases/1.0.0-rc7.ru.md).

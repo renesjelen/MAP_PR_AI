@@ -75,9 +75,12 @@ def test_coordinates(tmp_path, encoding, typed):
     info = activate(g, idx)
     assert info["links"] == 2
     data = lookup(g)
-    proof = data["scip"]
-    assert data["via"] == [] and data["path"] == "left.py"
-    assert proof["status"] == "resolved" and proof["definition"] == [1, 8, 11]
+    # SCIP declares a target; an unknown receiver is not independently bound.
+    proof = data["declaration"]
+    assert data["view"] == "advisory" and data["status"] == "unproven"
+    assert "path" not in data and "via" not in data and "span" not in data
+    assert data["declaration_request"]["query"] == "left.py::A.run"
+    assert proof["status"] == "advisory" and proof["definition"] == [1, 8, 11]
     assert proof["utf16"] == [2, 28, 31]
     assert proof["revision"] == info["revision"] and proof["index"] == info["index"]
     assert lookup(g, True)["scip"]["status"] == "confirmed"
@@ -119,14 +122,17 @@ def test_failed_import_is_atomic(tmp_path, error):
         idx.documents.add().CopyFrom(doc)
     with pytest.raises(ValueError):
         activate(g, idx)
-    assert lookup(g)["scip"]["index"] == first["index"]
+    data = lookup(g)
+    assert data["status"] == "unproven" and "path" not in data
+    assert data["declaration"]["index"] == first["index"]
 
 
 @pytest.mark.parametrize("mutation", ["file", "new", "corrupt", "revision"])
 def test_invalidate_and_keep_independent_import(tmp_path, mutation, monkeypatch):
     g, idx = example(tmp_path)
     activate(g, idx)
-    assert lookup(g)["path"] == "left.py"
+    data = lookup(g)
+    assert data["status"] == "unproven" and data["declaration_request"]["query"] == "left.py::A.run"
     if mutation == "file":
         (tmp_path / "right.py").write_text("pass", encoding="utf8")
     elif mutation == "new":
@@ -135,25 +141,35 @@ def test_invalidate_and_keep_independent_import(tmp_path, mutation, monkeypatch)
         (tmp_path / scip.STORE).write_bytes(b"broken")
     else:
         monkeypatch.setattr(scip, "revision", lambda root: "f" * 40)
-    with pytest.raises(ValueError, match="SCIP недоступен"):
-        lookup(g)
-    assert lookup(g, True)["scip"]["status"] == "ignored"
+    if mutation in ("file", "new"):
+        # A stale complete source snapshot must fail closed even for native imports.
+        for direct in (False, True):
+            with pytest.raises(ValueError, match="Обновите индекс"):
+                lookup(g, direct)
+    else:
+        with pytest.raises(ValueError, match="SCIP недоступен"):
+            lookup(g)
+        assert lookup(g, True)["scip"]["status"] == "ignored"
 
 
 def test_scope_and_repeat(tmp_path):
     g, idx = example(tmp_path)
     activate(g, idx)
-    assert lookup(scoped_graph(g, {"pins": set(FILES)}))["path"] == "left.py"
+    visible = lookup(scoped_graph(g, {"pins": set(FILES)}))
+    assert visible["status"] == "unproven" and "path" not in visible
+    assert visible["declaration_request"]["query"] == "left.py::A.run"
     hidden = scoped_graph(g, {"pins": set(FILES) - {"left.py"}})
     with pytest.raises(ValueError) as err:
         lookup(hidden)
     assert "left.py" not in str(err.value)
     compact = CompactSource(get_symbol_source)
     args = dict(query="x.run", at="app.py:3", session="one", max_tokens=1024)
-    assert "[SCIP resolved]" in compact(g, args)
-    assert "unchanged" in compact(g, args)
+    first = json.loads(compact(g, args))
+    assert first["status"] == "unproven" and "path" not in first
+    # Advice is not a source receipt and must never be compressed into an unchanged source receipt.
+    assert json.loads(compact(g, args)) == first
     client = ReadingClient(lambda name, **args: (get_symbol_source(g, args), False), history="live")
-    assert "SCIP resolved" in client.source("x.run", at="app.py:3", max_tokens=1024).text
+    assert json.loads(client.source("x.run", at="app.py:3", max_tokens=1024).text)["status"] == "unproven"
     args["max_tokens"] = 384
     assert counter(g.root)(compact(g, args)) <= 384
     scip.command(g.root, SimpleNamespace(detach=True))

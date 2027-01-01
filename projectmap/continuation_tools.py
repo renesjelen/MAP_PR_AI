@@ -53,6 +53,7 @@ def summarize(run):
                   first_validation=None, repair_after_failure=None, elapsed_ms=0)
     failed = False
     for step, event in enumerate(events, 1):
+        require(isinstance(event,dict), 'Invalid event')
         kind = event['kind']
         require(kind in ('read','edit','check','map','tool','finish')
                 and (kind == 'finish') == (step == len(events)), 'Invalid event order')
@@ -62,12 +63,15 @@ def summarize(run):
             result['elapsed_ms' if field == 'ms' else 'tokens'] += value
         result['calls'] += int(kind != 'finish')
         if kind == 'read':
+            require(isinstance(event['path'],str) and event['path'].strip(), 'Invalid read path')
             result['repeated_reads'] += int(event['path'] in seen)
             seen.add(event['path'])
-        elif kind == 'edit' and event['before'] != event['after']:
-            result['first_edit'] = result['first_edit'] or step
-            if failed and not result['repair_after_failure']:
-                result['repair_after_failure'] = step
+        elif kind == 'edit':
+            require(all(isinstance(event[k],str) and event[k].strip() for k in ('before','after')), 'Invalid edit identity')
+            if event['before'] != event['after']:
+                result['first_edit'] = result['first_edit'] or step
+                if failed and not result['repair_after_failure']:
+                    result['repair_after_failure'] = step
         elif kind == 'check':
             require(type(event['passed']) is bool, 'Expected check outcome')
             failed = not event['passed']
@@ -84,6 +88,10 @@ def pair(left, right):
         require(all(isinstance(left[k], str) and left[k].strip() for k in ('checkpoint','task','model'))
                 and type(left['budget']) is int and left['budget'] > 0
                 and isinstance(left['known_files'], list)
+                and all(isinstance(p, str) and p.strip() for p in left['known_files'])
+                and len(set(left['known_files'])) == len(left['known_files'])
+                and all(isinstance(run['condition'], str) and run['condition'].strip()
+                        for run in (left,right))
                 and left['condition'] != right['condition'], 'Invalid comparison')
         a, b = summarize(left), summarize(right)
     except (KeyError, TypeError, IndexError) as exc:

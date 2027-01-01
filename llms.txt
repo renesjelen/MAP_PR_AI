@@ -4,7 +4,7 @@
 
 Base URL: https://raw.githubusercontent.com/renesjelen/MAP_PR_AI/main/
 
-Current version: 1.0.0-rc6 Public Preview, source distribution. Independent acceptance and full regression qualification are incomplete. The [public Windows CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53058803267) reports failures. Start with the current quick start and release notes; older documents and measurements apply to their own versions. Structural operation can run without a model; optional services and first-time grammar/dependency downloads can involve network access. No guarantee of agent correctness, token savings, or runtime behavior. This guide follows the [llms.txt proposal](https://llmstxt.org/) and does not guarantee indexing.
+Current version: 1.0.0-rc7 Public Preview, source distribution. Independent acceptance and full regression qualification are incomplete. The previous RC6 [public Windows CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53058803267) reported failures; see current release notes for RC7 evidence. Start with the current quick start and release notes; older documents and measurements apply to their own versions. Structural operation can run without a model; optional services and first-time grammar/dependency downloads can involve network access. No guarantee of agent correctness, token savings, or runtime behavior. This guide follows the [llms.txt proposal](https://llmstxt.org/) and does not guarantee indexing.
 
 
 - [Engineering case study (Russian)](https://patola.ru/journal/ai-agent-context-memory-six-days): Published account of the project, practical evidence and limitations.
@@ -14,12 +14,14 @@ Current version: 1.0.0-rc6 Public Preview, source distribution. Independent acce
 - [Русский README](README.ru.md): обзор, сценарии, карта проекта, вопросы и локальный снимок контекста.
 - [Quick start](docs/QUICKSTART.md): Windows source setup, synthetic demo, MCP configuration and task workflow.
 - [Быстрый старт](docs/QUICKSTART.ru.md): актуальные команды и подключение MCP.
-- [RC6 release notes](docs/releases/1.0.0-rc6.en.md): current evidence boundary, exclusions and open qualification.
-- [Выпуск RC6](docs/releases/1.0.0-rc6.ru.md): статус предварительной версии и ограничения.
+- [RC7 release notes](docs/releases/1.0.0-rc7.en.md): current evidence boundary, exclusions and open qualification.
+- [Выпуск RC6](docs/releases/1.0.0-rc7.ru.md): статус предварительной версии и ограничения.
+
+- [Continuation reports](docs/CONTINUATION.md): exact-name result budgets, line attribution, check history, takeover comparisons and advisory TypeScript SCIP.
 
 ## Architecture and decisions
 
-- [Architecture reference](docs/ARCHITECTURE.md): extraction, source graph, context and engineering memory; historical details may differ from RC6.
+- [Architecture reference](docs/ARCHITECTURE.md): extraction, source graph, context and engineering memory; historical details may differ from RC7.
 - [Архитектура](docs/ARCHITECTURE.ru.md): русскоязычный справочник.
 - [Module map](docs/MODULES.md): module-level implementation entry points.
 - [Agent workflow reference](docs/AGENT-WORKFLOW.md): task context and handoff, including earlier-version material.
@@ -29,7 +31,7 @@ Current version: 1.0.0-rc6 Public Preview, source distribution. Independent acce
 
 ## Evidence and safety
 
-- [Benchmarks](docs/BENCHMARKS.md): historical experiment protocols, mixed results and limitations, not RC6 acceptance.
+- [Benchmarks](docs/BENCHMARKS.md): historical experiment protocols, mixed results and limitations, not RC7 acceptance.
 - [Замеры](docs/BENCHMARKS.ru.md): исторические эксперименты и границы выводов.
 - [Security and privacy](SECURITY.md): local data boundaries, optional services, trusted commands, no arbitrary-command sandbox.
 - [Безопасность](SECURITY.ru.md): ограничения доступа, хранение и проверка данных.
