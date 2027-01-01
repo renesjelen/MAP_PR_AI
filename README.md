@@ -1,6 +1,6 @@
 # MAP_PR_AI — Local MCP Code Graph and Engineering Memory for AI Agents
 
-[Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [RC6 notes](docs/releases/1.0.0-rc6.en.md) · [MIT](LICENSE)
+[Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [RC6 notes](docs/releases/1.0.0-rc6.en.md) · [AI reading guide](llms.txt) · [MIT](LICENSE)
 
 MAP_PR_AI is a local-first Model Context Protocol (MCP) server and command-line tool that builds a code graph and maintains project context for AI coding agents. It helps an agent navigate an existing repository, inspect source evidence, track a planned change and hand unfinished work to another session without relying solely on conversation history. It is not a coding agent, hosted service or guarantee of correct generated code.
 
@@ -70,6 +70,32 @@ Source files, documentation, tests and Git state feed language extraction and re
 Optional local model or embedding connections can enrich retrieval; they do not establish structural truth. Supported language and framework relationships vary, and dynamic calls can remain unresolved.
 
 [Architecture reference](docs/ARCHITECTURE.md) · [Module map](docs/MODULES.md) · [Synthetic examples](docs/EXAMPLES.md). These include earlier-version reference material; use the current quick start for invocation.
+
+## Project map: where to look
+
+| When you need to… | Start here |
+| --- | --- |
+| Connect a client or make the first map | [Quick start](docs/QUICKSTART.md) |
+| Trace how extraction, graph maintenance and MCP fit together | [Architecture](docs/ARCHITECTURE.md), [module map](docs/MODULES.md) |
+| Plan, verify or hand off a task | [Current workflow](docs/QUICKSTART.md#working-with-a-live-map), [workflow reference](docs/AGENT-WORKFLOW.md) |
+| Understand a decision and its check | [Synthetic cart decision record](examples/onboarding/docs/DECISIONS.md), [source](examples/onboarding/src/cart.py), [test](examples/onboarding/tests/test_cart.py) |
+| Check release status, caveats or privacy | [RC6 notes](docs/releases/1.0.0-rc6.en.md), [benchmarks](docs/BENCHMARKS.md), [security](SECURITY.md) |
+
+The decision note is a small ADR-style example. It records why the cart starts summing at zero and the expected empty and non-empty cases. The source and test are linked separately; prefer current source and observed checks over historical architecture descriptions. No complete ADR catalogue is claimed.
+
+### A local context snapshot
+
+After the disposable-project quick start above, save the bounded orientation response outside the project for a fresh local session:
+
+```powershell
+$snapshot = Join-Path $env:TEMP ("map-context-" + [guid]::NewGuid().ToString("N") + ".txt")
+.\.venv\Scripts\python.exe map.py call --root $root --no-models agent_start --max-tokens 768 |
+    Set-Content -Encoding utf8 $snapshot
+```
+
+Check the command's exit status and read the output; an orientation snapshot is not a complete code archive or evidence of successful checks. Use checkpoint and handoff commands for task continuity. If a separate static code bundle is needed, [Repomix](https://repomix.com/guide/) is an optional local tool: use a clean, authorized checkout, include only relevant files, inspect for secrets and private material, and keep the result local. Do not publish a full repository dump or upload private context.
+
+The [llms.txt](llms.txt) is a curated guide to public documentation, based on the [llms.txt proposal](https://llmstxt.org/), not an indexing or ranking guarantee.
 
 ## Observations and limits
 

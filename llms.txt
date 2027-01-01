@@ -1,0 +1,42 @@
+# MAP_PR_AI
+
+> Local-first MCP code graph and engineering memory for AI coding agents. Static navigation, incremental indexing, project context, revision-linked evidence and task handoff. Локальная MCP-карта кода и инженерная память для ИИ-агентов.
+
+Base URL: https://raw.githubusercontent.com/renesjelen/MAP_PR_AI/main/
+
+Current version: 1.0.0-rc6 Public Preview, source distribution. Independent acceptance and full regression qualification are incomplete. The [public Windows CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53058803267) reports failures. Start with the current quick start and release notes; older documents and measurements apply to their own versions. Structural operation can run without a model; optional services and first-time grammar/dependency downloads can involve network access. No guarantee of agent correctness, token savings, or runtime behavior. This guide follows the [llms.txt proposal](https://llmstxt.org/) and does not guarantee indexing.
+
+## Start here
+
+- [English README](README.md): overview, practical use cases, project map, FAQ and local context snapshot.
+- [Русский README](README.ru.md): обзор, сценарии, карта проекта, вопросы и локальный снимок контекста.
+- [Quick start](docs/QUICKSTART.md): Windows source setup, synthetic demo, MCP configuration and task workflow.
+- [Быстрый старт](docs/QUICKSTART.ru.md): актуальные команды и подключение MCP.
+- [RC6 release notes](docs/releases/1.0.0-rc6.en.md): current evidence boundary, exclusions and open qualification.
+- [Выпуск RC6](docs/releases/1.0.0-rc6.ru.md): статус предварительной версии и ограничения.
+
+## Architecture and decisions
+
+- [Architecture reference](docs/ARCHITECTURE.md): extraction, source graph, context and engineering memory; historical details may differ from RC6.
+- [Архитектура](docs/ARCHITECTURE.ru.md): русскоязычный справочник.
+- [Module map](docs/MODULES.md): module-level implementation entry points.
+- [Agent workflow reference](docs/AGENT-WORKFLOW.md): task context and handoff, including earlier-version material.
+- [Процесс работы агента](docs/AGENT-WORKFLOW.ru.md): справочник процесса.
+- [Cart decision record](examples/onboarding/docs/DECISIONS.md): synthetic monetary contract and rationale for checking empty and non-empty carts.
+- [Example project](examples/onboarding/README.md): expected cart behavior and test instructions.
+
+## Evidence and safety
+
+- [Benchmarks](docs/BENCHMARKS.md): historical experiment protocols, mixed results and limitations, not RC6 acceptance.
+- [Замеры](docs/BENCHMARKS.ru.md): исторические эксперименты и границы выводов.
+- [Security and privacy](SECURITY.md): local data boundaries, optional services, trusted commands, no arbitrary-command sandbox.
+- [Безопасность](SECURITY.ru.md): ограничения доступа, хранение и проверка данных.
+- [Third-party notices](THIRD_PARTY_NOTICES.md): distribution and licensing boundaries.
+- [Examples](docs/EXAMPLES.md): synthetic fixtures and their intended use.
+
+## Optional
+
+- [Project history](docs/HISTORY.md): evolution from 1C/BSL and earlier mapping tools.
+- [История проекта](docs/HISTORY.ru.md): русскоязычная история.
+- [Changelog](CHANGELOG.md): version-specific changes.
+- [Contribution guide](CONTRIBUTING.md): how to contribute safely.
