@@ -71,20 +71,35 @@ class Publication:
         self.outputs={p.relative_to(root).as_posix():p for p in outputs}
         require(len(self.outputs)==len(outputs),'Publication paths overlap')
         if self.marker.exists():self.recover()
+        from uuid import uuid4
+        self.generation=uuid4().hex
+        self.closed=False
         self.rows={}
         for i,(name,path) in enumerate(self.outputs.items()):
             old=digest_or_none(path)
-            backup=local(root,JOURNAL+f'backup-{i}.bin')
+            backup=self._backup(i,self.generation)
             if old:
                 raw=path.read_bytes()
                 require(_hash(raw)==old,'An output changed during backup')
                 _bytes(backup,raw)
             self.rows[name]=dict(old=old,now=old,known=[old],backup=i)
-        self._mark()
-    def _mark(self):
-        _json(self.marker,_sealed(dict(schema=1,rows=self.rows)))
+        self._mark(initial=True)
+    def _backup(self,index,generation=None):
+        return local(self.root,JOURNAL+(f'backup-{generation}-{index}.bin' if generation else f'backup-{index}.bin'))
+    def _owner(self,*,rows=True):
+        require(not self.closed and self.marker.is_file(),'Publication generation is no longer active')
+        marker=_read(self.marker)
+        require(marker.get('schema')==2 and marker.get('generation')==self.generation
+                and (not rows or marker.get('rows')==self.rows),'Publication generation changed')
+        return marker
+    def _mark(self,*,initial=False):
+        if initial:require(not self.marker.exists(),'Another publication generation is active')
+        else:self._owner(rows=False)
+        _json(self.marker,_sealed(dict(schema=2,generation=self.generation,rows=self.rows)))
     def write(self,path,text):
+        self._owner()
         name=path.relative_to(self.root).as_posix()
+        require(path==local(self.root,name),'Publication destination changed')
         row=self.rows[name]
         require(digest_or_none(path)==row['now'],'An output changed outside update')
         data=text.encode('utf8');new=_hash(data)
@@ -92,13 +107,23 @@ class Publication:
         row['now']=new
         if new not in row['known']:row['known'].append(new)
         self._mark()
+        self._owner()
         _bytes(path,data)
+        self._owner()
         require(digest_or_none(path)==new,'Publication write did not match its digest')
     def recover(self):
         data=_read(self.marker)
         rows=data.get('rows')
-        require(data.get('schema')==1 and isinstance(rows,dict) and set(rows)==set(self.outputs),
+        import re
+        generation=data.get('generation')
+        require((data.get('schema')==1 and generation is None or
+                 data.get('schema')==2 and isinstance(generation,str) and re.fullmatch('[a-f0-9]{32}',generation))
+                and isinstance(rows,dict) and set(rows)==set(self.outputs),
                 'Unexpected interrupted publication destination')
+        if hasattr(self,'generation'):
+            require(not self.closed and self.generation==generation,'Publication recovery generation changed')
+        def same():
+            require(self.marker.is_file() and _read(self.marker)==data,'Publication recovery generation changed')
         # Validate all recorded backups before restoring any destination.
         restore=[]
         for i,(name,path) in enumerate(self.outputs.items()):
@@ -107,7 +132,7 @@ class Publication:
                     and row.get('old') in row['known'] and row.get('now') in row['known'],'Invalid publication record')
             old=row['old'];raw=None
             if old is not None:
-                raw=local(self.root,JOURNAL+f'backup-{i}.bin').read_bytes()
+                raw=self._backup(i,generation).read_bytes()
                 require(_hash(raw)==old,'Invalid prior generation backup')
             restore.append((path,row,raw))
         # A scope transition overrides availability: never restore an old
@@ -130,6 +155,7 @@ class Publication:
         revoked=invalid_scope or prior_authority!=stamp(scope)
         conflicts=0
         for path,row,raw in restore:
+            same()
             actual=digest_or_none(path)
             # Do not destroy independent edits. The old receipt will not
             # validate against an outside change and the next build rechecks it.
@@ -150,15 +176,21 @@ class Publication:
             # list. Move them to private history before clearing the pending
             # marker; any failure leaves recovery retryable, never readable.
             quarantine_cache_scope(self.root)
+        same()
         self.marker.unlink()
-        self._discard_backups()
+        self._discard_backups(generation)
+        self.closed=True
         return conflicts
-    def _discard_backups(self):
+    def _discard_backups(self,generation=None):
         for i in range(len(self.outputs)):
-            local(self.root,JOURNAL+f'backup-{i}.bin').unlink(missing_ok=True)
+            self._backup(i,generation).unlink(missing_ok=True)
     def finish(self):
+        self._owner()
+        require(all(digest_or_none(path)==self.rows[name]['now'] for name,path in self.outputs.items()),
+                'Publication destination changed before finish')
         self.marker.unlink()
-        self._discard_backups()
+        self.closed=True
+        self._discard_backups(self.generation)
 
 def previous(root,graph_path):
     try:

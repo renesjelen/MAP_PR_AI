@@ -227,17 +227,34 @@ def test_primary_disappearing_input_and_two_processes(pair,capsys):
 def test_primary_corrupt_cache_and_grammar(pair,capsys,monkeypatch,tmp_path):
     a,b=pair
     supplied=Path(os.environ.get('PROJECTMAP_GRAMMARS') or (Path(M.__file__).resolve().parents[1]/'assets/grammars'));dlls=list(supplied.rglob('tree_sitter_javascript.*'));assert dlls
-    grammar=tmp_path/'grammars';grammar.mkdir()
-    for p in dlls:shutil.copyfile(p,grammar/p.name)
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(grammar))
+    # A flat DLL is not a cache for tree-sitter-language-pack. Retain the
+    # entire pinned layout; execute builds in distinct processes because
+    # Windows locks a DLL loaded into the current process. The mutation below
+    # is thus applied to the actual parser binary, not a decoy flat file.
+    grammar=tmp_path/'grammars';shutil.copytree(supplied,grammar)
+    env=dict(os.environ,PROJECTMAP_GRAMMARS=str(grammar),PROJECTMAP_NO_MODELS='1')
+    code='import sys;sys.path[:0]='+repr([str(x) for x in sys.path if x])+";from pathlib import Path;from projectmap.freshness import update;raise SystemExit(update(Path(sys.argv[1]),full=sys.argv[2]=='full'))"
+    def compare_fresh():
+        rows=[]
+        for root,mode in ((a,'warm'),(b,'full')):
+            proc=subprocess.run([sys.executable,'-B','-X','utf8','-c',code,str(root),mode],env=env,capture_output=True,encoding='utf8',timeout=90)
+            assert proc.returncode==0,(proc.stdout,proc.stderr)
+            row=json.loads(proc.stdout.strip().splitlines()[-1]);assert row['ok'];rows.append(row)
+        assert graph(a)==graph(b)
+        assert any(n['kind']=='symbol' and n.get('path')=='ui.js' and n.get('label')=='start' for n in graph(a)['nodes'])
+        with monkeypatch.context() as mp:
+            mp.setenv('PROJECTMAP_GRAMMARS',str(grammar))
+            assert V.verify(a)['ok'] and V.verify(b)['ok']
+        return rows
     for p in (a,b):w(p,'ui.js','function start(){return 1;}\nstart();\n')
-    compare(a,b,capsys)
-    with (grammar/dlls[0].name).open('ab') as out:out.write(b'primary gram revision marker')
+    compare_fresh()
+    with (grammar/dlls[0].relative_to(supplied)).open('ab') as out:out.write(b'primary gram revision marker')
     for p in (a,b):w(p,'one.py','def post(): return 809\n')
-    warm,_=compare(a,b,capsys);assert warm['cache']['parsed']>=2
+    warm,_=compare_fresh();assert warm['cache']['parsed']>=2
     active=a/PRIMARY_STORE/(json.loads((a/P.STATE).read_bytes())['slot']+'.json');active.write_bytes(b'bad cache')
     for p in (a,b):w(p,'one.py','def post(): return 810\n')
-    warm,_=compare(a,b,capsys);assert warm['cache']['dependencies']['reason']=='cold_or_invalid'
+    warm,_=compare_fresh();assert warm['cache']['dependencies']['reason']=='cold_or_invalid'
+
 
 def test_primary_release_profile_and_scope_revocation(tmp_path,capsys):
     import hashlib

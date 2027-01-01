@@ -31,3 +31,7 @@ The engineering-memory layer records task handoff, decisions, reopened work and 
 The optional local model and embedding service can improve retrieval but are not the source of structural truth. A missing parser degrades available evidence. The index observer reports changes; genuinely incremental graph maintenance and multi-repository graphs are planned.
 
 For implementation entry points and all files see [module map](MODULES.md). For privacy boundaries see [security](../SECURITY.md).
+
+### Interrupted primary publication
+
+A primary update has one writer lock and a generation-specific pending record and backup set. Readers must refuse pending output. The writer validates its generation and destination digests before each published write and before completion. A completed writer cannot reopen its generation or recover a newer pending generation. Recovery accepts the previous schema-1 journal as well as schema 2; it verifies saved backup digests and keeps independent changes for a subsequent validation. If recovery cannot safely complete, retain the pending marker and retry `update` after correcting the underlying error. Never remove the marker to force a partial graph to appear current.
