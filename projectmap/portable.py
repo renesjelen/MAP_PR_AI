@@ -68,8 +68,13 @@ def configure(root,journal):
     def search_unscoped(g,args,*,verification=False):
         paths = {n['path'] for n in g.nodes.values() if n['kind']=='symbol' and n.get('span')}
         from .scope import authority
-        if authority(g.root) is not None:
+        from os import getenv
+        if authority(g.root) is not None or (not verification and getenv("PROJECTMAP_NO_MODELS")=="1"):
             args=dict(args,mode='lexical')
+        elif not verification and args.get("mode","hybrid")=="hybrid" and "limit" not in args:
+            from .context_pages import facet_query
+            if facet_query(g,args["query"])[1]:
+                args=dict(args,mode="lexical")
         hybrid = Hybrid(vectors,lambda:passages(g),paths,ui=True,reranker=ranker,candidates=True,
                         summaries=SummarySearch(model,extra,neighbors) if model else None)
         return hybrid.task(g,args,verification=verification)

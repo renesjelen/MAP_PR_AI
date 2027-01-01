@@ -203,7 +203,11 @@ def profile_task(g, args, search):
                 lines.append(f"{node['path']}:{node['line']} {node['label']}")
     else:
         params = dict(args, max_tokens=max(64, budget - count(prefix + '\n')))
-        lines = [prefix] + search(scoped_graph(g, profile), params).splitlines()
+        # Preserve a complete candidate page, including its continuation receipt.
+        text = prefix + '\n' + search(scoped_graph(g, profile), params)
+        if count(text) <= budget:
+            return text
+        return prefix + '\n…' if count(prefix + '\n…') <= budget else '…'
     result = []
     for line in lines:
         if count('\n'.join(result + [line, '…'])) > budget:

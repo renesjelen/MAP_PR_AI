@@ -55,7 +55,7 @@ def _neighbors(lines, pairs, matched):
             for b in line[i+1:i+5] if (a, b) in pairs}
 
 
-def rank(g, query, checked):
+def rank(g, query, checked, details=None):
     """Only reuse tokenization in this graph. Recheck each source against its digest."""
     terms = list(dict.fromkeys(tokens(query)))
     words = set(terms)
@@ -138,6 +138,8 @@ def rank(g, query, checked):
         if node.get("sub") in ("class", "module", "constant"):
             score *= 0.52
         context[node['id']] = (score, key, matched | files, files)
+        if details is not None:
+            details[key] = (set(names), set(matched), set(files))
         evidence = []
         if words & names:
             evidence.append("имя")

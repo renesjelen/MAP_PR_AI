@@ -151,6 +151,8 @@ class Hybrid:
         query = args["query"].strip()
         if not query:
             raise ValueError("Пустой запрос")
+        if not verification and ("since" in args or "offset" in args):
+            return task_context(g, args)
         if args.get("mode") == "lexical" or any(query in (_key(n), n["label"]) for n in g.nodes.values()
                                                  if n["kind"] in ("file", "symbol")):
             if verification:

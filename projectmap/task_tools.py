@@ -25,7 +25,7 @@ TOOLS = [
     ("trace_flow", "Кратчайший путь вызовов от query до target.", {"query": Q, "target": Q, "depth": INT}),
     ("detect_changes", "Изменения относительно индекса и их влияние. До переиндексации.", {"routes":{"type":"boolean","default":False}}),
     ("task_context", "Текст задачи или имена. Бюджет o200k_base, без токенизатора консервативно по байтам.",
-     {"query": Q, "max_tokens": {"type": "integer", "minimum": 64, "maximum": 8192}, "focus": Q, "graph_rank":{"type":"boolean","default":False}}),
+     {"query": Q, "max_tokens": {"type": "integer", "minimum": 64, "maximum": 8192}, "focus": Q, "graph_rank":{"type":"boolean","default":False}, "offset": INT, "since": dict(Q, description="Continuation receipt for the same query and visible snapshot")}),
 ]
 REQUIRED = {"context_many": ["queries"], "trace_flow": ["query", "target"], "explore": []}
 CALLS = {"calls", "calls_ref"}
@@ -487,41 +487,14 @@ def detect_changes(g, args):
     return "\n".join(lines) or "Изменений относительно индекса нет"
 
 
-def _variants(g, ordered, query, focus, count, budget):
-    matches = [g.nodes['sym:' + k] for k in ordered if 'sym:' + k in g.nodes
-               and g.nodes['sym:' + k]['label'].casefold() == query.casefold()]
-    if len(matches) <= 5 or any(_key(n).casefold() == query.casefold() for n in matches):
-        return None
-    def test(n):
-        return bool(re.search(r'(^|/)(tests?/|test_)|(_test|\.test|\.spec)\.', n['path'], re.I))
-    prefer_tests = bool(re.search('test|тест|mock', focus, re.I))
-    matches.sort(key=lambda n: (bool(focus) and focus.casefold() not in _key(n).casefold(),
-                                test(n) != prefer_tests))
-    total = len(matches)
-    head = f'Точных совпадений: {total}, тестовых: {sum(map(test, matches))}'
-    hint = 'search kind=symbol limit=100 или уточните путь::имя'
-    rows = []
-    def render(items):
-        return '\n'.join([head, *items, f'Скрыто: {total-len(items)}. {hint}'])
-    if count(render([])) > budget:
-        return head if count(head) <= budget else '…'
-    checked = set()
-    for n in matches[:100]:
-        line = f"{_key(n)}:{n['line']}" + (' [test]' if test(n) else '')
-        if count(render(rows + [line])) > budget:
-            continue
-        if n['path'] not in checked:
-            try:
-                _checked(g, n['path'])
-            except ValueError:
-                return 'Обновите индекс'
-            checked.add(n['path'])
-        rows.append(line)
-    return render(rows)
+def _variants(g, ordered, query, focus, count, budget, args=None):
+    from .context_pages import variant_page
+    return variant_page(g, ordered, query, focus, count, budget, args or {})
 
 
 def task_context(g, args):
     from projectmap.budget import counter
+    from .context_pages import facet_query, diverse, candidate_page
     budget = min(8192, max(64, int(args.get("max_tokens", 500))))
     count = counter(g.root)
     query = args["query"].strip()
@@ -530,74 +503,51 @@ def task_context(g, args):
     if not words:
         raise ValueError("Укажите задачу")
     ranked = []
+    exact_keys = []
     for n in g.nodes.values():
         if n["kind"] not in ("file", "symbol"):
             continue
         name = n["label"].lower()
         exact = _key(n).lower() == query.lower() or name == query.lower()
+        if exact:
+            exact_keys.append(_key(n))
         score = 100 * exact + 20 * (name in words)
         hay = " ".join([_key(n), n.get("doc", ""), *n.get("keywords", [])]).lower()
         score += sum(1 for w in set(words) if len(w) >= 3 and w in hay)
         if score:
             ranked.append((-score, _key(n)))
     stale = False
-    natural = len(words) >= 2 and not any(score <= -100 for score, _ in ranked)
+    natural = len(words) >= 2 and not exact_keys
+    reasons, details, facets = {}, {}, []
     if natural:
         from .lexical import rank
-        ranked, reasons, stale = rank(g, query, _checked)
-    # Optional project vocabulary maps human terms to qualified entry points.
+        expanded, facets = facet_query(g, query)
+        ranked, reasons, stale = rank(g, expanded, _checked, details=details)
+    # Optional vocabulary is scoped and only supplies candidates, never proof.
     hints = _text(g, ".projectmap/tasks.json")
     if hints:
         for terms, targets in json.loads(hints).items():
             if all(any(w.startswith(term) for w in words) for term in terms.lower().split()):
                 ranked.extend((-10000 if natural else -50, name) for name in targets)
     if not ranked:
-        if stale:
-            return "Обновите индекс"
-        return "Нет совпадений. Уточните имя."
+        if args.get('since') or args.get('offset'):
+            raise ValueError('Continuation no longer matches; restart query')
+        return "Обновите индекс" if stale else "Нет совпадений. Уточните имя."
     if args.get('graph_rank'):
         from .route_context import rerank
         from .mcp_server import _impact_scope
         ordered = rerank(_impact_scope(g), ranked)
     else:
         ordered = list(dict.fromkeys(q for _, q in sorted(ranked)))
-    variants = _variants(g, ordered, query, focus, count, budget)
+    if natural and facets:
+        ordered = diverse(g, ordered, facets, details, query, expanded)
+    variants = _variants(g, ordered, query, focus, count, budget, args)
     if variants is not None:
         return variants
-    queries = ordered[:5]
-    if natural and not focus:
-        # Keep headings together so a short reply includes more than one candidate.
-        rows, explanations, errors, seen = [], [], [], set()
-        for key in queries:
-            try:
-                node = g.nodes.get("sym:" + key) or resolve(g, key)
-                if node["id"] in seen:
-                    continue
-                seen.add(node["id"])
-                _checked(g, node["path"])
-            except ValueError as exc:
-                errors.append(str(exc))
-                continue
-            if node["kind"] == "file":
-                rows.append(node["path"])
-            else:
-                rows.append(f"{node['path']}:{node['line']} {node['label']}")
-            explanations.append(f"{len(rows)}. {reasons.get(key, 'словарь проекта')}")
-        rows = errors + rows + explanations
-    else:
-        rows = context_many(g, {"queries": queries, "focus": focus, "limit": 5}).splitlines()
-    if len(set(q for _, q in ranked)) > len(queries):
-        rows.append("… показаны первые 5 совпадений")
-    rows.sort(key=lambda r: not r.startswith("Обновите индекс"))
-    output = []
-    suffix = "… есть ещё"
-    for row in rows:
-        if count("\n".join(output + [row, suffix])) > budget:
-            if row.startswith("Обновите индекс"):
-                return "Обновите индекс"
-            return "\n".join(output + [suffix])
-        output.append(row)
-    return "\n".join(output)
+    # A fully qualified path is an exact selector, not a query for unrelated names.
+    if exact_keys:
+        ordered = list(dict.fromkeys(k for k in ordered if k in exact_keys))
+    return candidate_page(g, ordered, args, reasons, count, budget, stale=stale, facets=facets)
 
 
 from .explore import explore
