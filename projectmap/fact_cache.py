@@ -126,7 +126,7 @@ def git_paths(root):
         paths = set()
         for args in (['diff','--no-ext-diff','--no-textconv','--name-only','-z','HEAD','--','.'],
                      ['ls-files','--others','--exclude-standard','-z','--','.']):
-            out = subprocess.run(['git','-C',str(root),*args],capture_output=True,check=True,timeout=10)
+            out = subprocess.run(['git','-C',str(root),'-c','core.fsmonitor=false',*args],stdin=subprocess.DEVNULL,capture_output=True,check=True,timeout=10)
             paths.update(os.fsdecode(p) for p in out.stdout.split(b'\0') if p)
         return paths
     except (OSError, subprocess.SubprocessError):
@@ -241,14 +241,9 @@ class FactCache:
         if grammar not in self.grammars:
             stamp = None
             if grammar not in ('python', 'bsl', 'groovy'):
-                directory = Path(os.environ.get('PROJECTMAP_GRAMMARS') or self.root/'.projectmap/grammars')
-                try:
-                    from .freshness import sha as file_hash
-                    stamp = sorted((p.name,file_hash(p)) for p in directory.rglob('tree_sitter_'+grammar+'.*')
-                                   if p.is_file() and not p.is_symlink())
-                except OSError:
-                    stamp = []
-                if not stamp:
+                from .grammars import cache_fingerprints
+                stamp=cache_fingerprints(self.root,[grammar]).get(grammar,[])
+                if not stamp or any(pair[1]=='unreadable' for pair in stamp):
                     self.parsed += 1
                     return parse(self.root,path,text)
                 stamp = [list(pair) for pair in stamp]

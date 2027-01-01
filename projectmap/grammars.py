@@ -52,6 +52,7 @@ def downloaded(root: Path) -> set[str]:
 def ensure(root: Path, languages: list[str], *, download: bool = True) -> GrammarStatus:
     """Подготовить грамматики: недостающие докачать (если разрешено). Ошибка одной грамматики не мешает остальным."""
     status = GrammarStatus()
+    download=download and os.getenv('PROJECTMAP_OFFLINE')!='1'
     pack = _pack()
     configure(root)
     have = set(pack.downloaded_languages())
@@ -68,11 +69,45 @@ def ensure(root: Path, languages: list[str], *, download: bool = True) -> Gramma
     return status
 
 
+def grammar_names(languages):
+    return sorted({'javascript' if lang=='html' else lang for lang in languages if lang and lang not in ('python','bsl','groovy')})
+
+
+def cache_fingerprints(root, languages):
+    """Only local parser binaries, stable names+SHA; no pack configuration or downloads."""
+    import hashlib
+    names=grammar_names(languages);result={name:[] for name in names}
+    if not names:return result
+    directory=Path(os.environ.get(CACHE_ENV) or root/CACHE_DIR).resolve()
+    if not directory.is_dir():return result
+    aliases={'tree_sitter_'+name:name for name in names}
+    if 'csharp' in names:aliases['tree_sitter_c_sharp']='csharp'
+    for current,dirs,files in os.walk(directory,followlinks=False):
+        base=Path(current)
+        dirs[:]=[d for d in dirs if not (base/d).is_symlink() and (base/d).resolve()==base/d]
+        for name in sorted(files):
+            stem=name.split('.',1)[0];language=aliases.get(stem)
+            if language is None:continue
+            p=base/name
+            try:
+                if p.is_symlink() or p.resolve()!=p or not p.is_file():continue
+                with p.open('rb') as f:
+                    h=hashlib.sha256()
+                    for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
+                result[language].append([name,h.hexdigest()])
+            except OSError:
+                # Explicit unavailable marker; cannot be mistaken for a good digest.
+                result[language].append([name,'unreadable'])
+    return {name:sorted(items) for name,items in result.items()}
+
+
 def parser_for(root: Path, language: str):
     """Разборщик tree-sitter для языка; GrammarUnavailable, если грамматики нет."""
     pack = _pack()
     configure(root)
+    if os.getenv('PROJECTMAP_OFFLINE')=='1' and language not in set(pack.downloaded_languages()):
+        raise GrammarUnavailable(f'Grammar unavailable offline: {language}; prepare the local grammar cache, then retry update.')
     try:
         return pack.get_parser(language)
-    except Exception as exc:  # noqa: BLE001
-        raise GrammarUnavailable(f"нет грамматики {language}: {exc.__class__.__name__}") from exc
+    except Exception as exc:  # noqa: BLE001 - parser acquisition or load failure
+        raise GrammarUnavailable(f'Grammar unavailable: {language} ({exc.__class__.__name__}); prepare the local grammar cache and retry update.') from exc

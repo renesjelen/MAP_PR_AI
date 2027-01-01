@@ -322,12 +322,12 @@ def changed_capture_lines(root,path,revision,pin):
         env.update(GIT_OPTIONAL_LOCKS='0',GIT_TERMINAL_PROMPT='0',GIT_CONFIG_NOSYSTEM='1',
                    GIT_CONFIG_GLOBAL=os.devnull,GIT_CEILING_DIRECTORIES=str(root.parent))
         cmd=['git','-C',str(root),'--no-replace-objects','--literal-pathspecs']
-        top=subprocess.check_output([*cmd,'rev-parse','--show-toplevel'],env=env,timeout=10).decode('utf8').strip()
+        top=subprocess.check_output([*cmd,'rev-parse','--show-toplevel'],env=env,stdin=subprocess.DEVNULL,timeout=10).decode('utf8').strip()
         if Path(top).resolve()!=root:return None
         spec=revision+':'+path
-        size=int(subprocess.check_output([*cmd,'cat-file','-s',spec],env=env,timeout=10))
+        size=int(subprocess.check_output([*cmd,'cat-file','-s',spec],env=env,stdin=subprocess.DEVNULL,timeout=10))
         if not 0<=size<=2_000_000:return None
-        old=subprocess.check_output([*cmd,'cat-file','blob',spec],env=env,timeout=10)
+        old=subprocess.check_output([*cmd,'cat-file','blob',spec],env=env,stdin=subprocess.DEVNULL,timeout=10)
         if len(old)!=size or sha(old)!=pin:return None
         a=old.decode('utf-8-sig').splitlines();b=current.decode('utf-8-sig').splitlines()
         if max(len(a),len(b))>10000:return None

@@ -124,6 +124,8 @@ def build_and_write(root: Path, config: Config, output: Path, *, metrics: bool =
     if metrics:
         enrich(graph, MetricsOptions(**config.metrics))
         graph["stats"] = graph_stats(graph)  # метрики добавили рёбра co_changes
+    from .cancellation import checkpoint
+    checkpoint()
     output.parent.mkdir(parents=True, exist_ok=True)
     from .freshness import atomic_text
     atomic_text(output, json.dumps(graph, ensure_ascii=False))

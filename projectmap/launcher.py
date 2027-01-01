@@ -41,6 +41,10 @@ def doctor(gpu):
         parser_for(HERE,lang)
     exact = counter(HERE)('Hello world')==2
     print('Python',sys.version.split()[0],sys.executable,'o200k_base',exact,'missing grammars',sorted(missing))
+    if os.getenv('PROJECTMAP_NO_MODELS')=='1':
+        if gpu:raise ValueError('--gpu cannot be combined with disabled models')
+        print('Local models disabled for this process')
+        return int(bool(missing) or not exact)
     try:
         v = LocalVectors(HERE,'bge-m3:latest')
         print('Ollama bge-m3',any(m['name'].lower()==v.model for m in v.request('tags')['models']))
@@ -86,6 +90,9 @@ def settings(root,a):
         wheel=local_wheel(uvx_from)
         command='uvx'
         args=['--from',str(wheel),'map-pr-ai','mcp','--root',str(root)]
+    if getattr(a,'offline',False) or os.getenv('PROJECTMAP_OFFLINE')=='1':
+        if command=='uvx':args.insert(0,'--offline')
+        args.append('--offline')
     if getattr(a,'no_models',False):
         args.append('--no-models')
     if getattr(a,'compact_catalog',False):
@@ -180,6 +187,7 @@ def main(argv):
         if name=='doctor':
             s.add_argument('--gpu',action='store_true')
         if name in ('doctor','setup','update','call','mcp','mcp-config','adopt-legacy','maintain'):
+            s.add_argument('--offline',action='store_true',help='No missing grammar downloads or model requests; prepare local caches first')
             s.add_argument('--no-models',action='store_true',help='Disable local model requests and GPU reranking for this process')
         if name in ('setup','mcp-config'):
             s.add_argument('--uvx-from',type=Path,help='Exact local wheel used for the MCP configuration')
@@ -301,6 +309,10 @@ def main(argv):
                 s.add_argument('--'+field)
             s.add_argument('--save',action='store_true')
     a = p.parse_args(argv)
+    if getattr(a,'offline',False) or os.getenv('PROJECTMAP_OFFLINE')=='1':
+        os.environ['PROJECTMAP_OFFLINE']='1'
+        a.no_models=True
+        if getattr(a,'model',None) and a.cmd=='setup':raise ValueError('--offline cannot be combined with --model')
     if getattr(a,'no_models',False):
         os.environ['PROJECTMAP_NO_MODELS']='1'
         os.environ['PROJECTMAP_RERANK']='0'
@@ -457,19 +469,18 @@ def main(argv):
         raise ValueError('Сохранение доступно только для журнала работы')
     if a.tool == 'regression_plan' and not graph.is_file():
         raise ValueError('Нет исходной карты для сравнения. Выполните update на базовой версии.')
+    from projectmap.freshness import PRIMARY_PENDING,local
+    if a.tool not in server.HANDLERS:
+        raise ValueError('Доступны '+', '.join(server.HANDLERS))
+    schema = next(s['inputSchema'] for s in server.tool_schemas() if s['name']==a.tool)
+    if not server.valid_arguments(args,schema):
+        raise ValueError('Проверьте параметры инструмента '+a.tool)
     if a.tool == 'verify_map':
         from projectmap.freshness import verify_public
         result = verify_public(root,complete=args.get('complete',False))
         print(json.dumps(result,ensure_ascii=False))
         return int(not result['ok'])
-    from projectmap.freshness import PRIMARY_PENDING,local
     if local(root,PRIMARY_PENDING).is_file():raise ValueError('Primary update is incomplete; retry update first.')
-    if a.tool not in server.HANDLERS:
-        raise ValueError('Доступны '+', '.join(server.HANDLERS))
-    schema = next(s['inputSchema'] for s in server.tool_schemas() if s['name']==a.tool)
-    if (any(k not in args for k in schema['required']) or
-        any(not server._valid(v, schema['properties'].get(k, {})) for k,v in args.items())):
-        raise ValueError('Проверьте параметры инструмента '+a.tool)
     from projectmap.scope import guard_call
     handler = server.HANDLERS[a.tool]
     def invoke():

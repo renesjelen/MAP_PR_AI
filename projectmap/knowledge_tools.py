@@ -101,7 +101,7 @@ def git(root,*params):
     try:
         result=subprocess.run(['git','--no-pager','-C',str(root),'--no-optional-locks',
             '-c','core.fsmonitor=false','-c','log.showSignature=false',*params],
-            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
+            stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
         return result.stdout.decode('utf8','replace')
     except (OSError,subprocess.SubprocessError) as exc:
         raise ValueError('История выбранного диапазона недоступна') from exc

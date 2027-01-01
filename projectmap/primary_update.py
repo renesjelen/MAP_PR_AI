@@ -330,7 +330,7 @@ def update(root,*,full=False):
         require(history_sealed(root,scope_proofs),'Historical scope annotation ledger is unverified; preserve it and repair local proof')
         if not full and not (os.getenv('PROJECTMAP_NO_MODELS')!='1' and cfg.description_model and cfg.description_paths):
             existing=verify(root)
-            if existing.get('ok') and load_graph(graph_path)['source'].get('git_head')==revision(root):
+            if existing.get('ok') and not existing.get('parsing',{}).get('grammar_errors') and existing.get('parsing',{}).get('cache_signature')!='unrecorded' and load_graph(graph_path)['source'].get('git_head')==revision(root):
                 print(json.dumps(dict(existing,rebuilt=False,cache=dict(mode='unchanged',parsed=0,reused=0)),ensure_ascii=False))
                 return 0
         # A previous broader or unproven generation is never the rollback

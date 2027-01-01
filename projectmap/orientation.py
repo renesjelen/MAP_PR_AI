@@ -74,7 +74,7 @@ def health(root):
     if missing:
         descriptions['action'] = 'Есть незаполненные описания. Сверить смысл с авторской документацией и кодом.'
     return dict(ok=value['ok'],status=status,revision=value.get('revision'),changes=changed,errors=value.get('errors',[])[:6],
-                descriptions=descriptions, http_review=value.get('http_review'),
+                descriptions=descriptions, http_review=value.get('http_review'), parsing=value.get('parsing'),
                 unfinished=value.get('unfinished'),next='task_prepare' if value['ok'] else
                 'Сохранить старый индекс и проверить detect_changes до update.')
 

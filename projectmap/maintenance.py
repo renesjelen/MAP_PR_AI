@@ -38,8 +38,8 @@ def report(root:Path, health=None, *, exact=False):
             state=value.get('state','blocked')
             enrichment={'state':state,'layers':layers,'model_revision_verified':False,
                         'next':'enrich --max-items 200' if state not in ('structural_only','blocked') else None}
-        return {'structure':structure,'enrichment':enrichment,'read_only':True,'models_requested':False,
-                'next':'maintain --apply' if structure!='current' else None}
+        return {'structure':structure,'enrichment':enrichment,'parsing':checked.get('parsing') if structure=='current' else None,'read_only':True,'models_requested':False,
+                'next':'maintain --apply' if structure!='current' or (checked.get('parsing') or {}).get('grammar_errors') or (checked.get('parsing') or {}).get('cache_signature')=='unrecorded' else None}
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return {'structure':'unverified','enrichment':{'state':'blocked'},'read_only':True,'models_requested':False,'next':'verify'}
 
@@ -62,7 +62,7 @@ def run(root:Path, *, apply=False, enrich=False, max_items=None):
     prior=os.environ.get('PROJECTMAP_NO_MODELS');out=io.StringIO()
     try:
         os.environ['PROJECTMAP_NO_MODELS']='1'
-        if before['structure']!='current':
+        if before['structure']!='current' or (before.get('parsing') or {}).get('grammar_errors') or (before.get('parsing') or {}).get('cache_signature')=='unrecorded':
             with redirect_stdout(out):code=V.update(root)
             if code!=0:raise ValueError('Structural update failed; verify before retry')
     finally:

@@ -92,12 +92,17 @@ def build_graph(root: Path, config: Config | None = None, *, history_limit: int 
     else:
         content = fact_cache.inputs['files']
         tracked = sorted(content)
+    from .grammars import cache_fingerprints
+    parser_languages=[lang.id for path in tracked if (lang:=language_of(path)) is not None]
+    parser_before=cache_fingerprints(root,parser_languages)
     facts: dict[str, FileFacts] = {}
     web_texts: dict[str, str] = {}
     hashes = {}
     bodies = {}
     unreadable = 0
+    from .cancellation import checkpoint
     for path in tracked:
+        checkpoint()
         language = language_of(path)
         if language is None:
             facts[path] = FileFacts(path)
@@ -255,9 +260,14 @@ def build_graph(root: Path, config: Config | None = None, *, history_limit: int 
     failed = [p for p, f in facts.items() if f.error and not f.error.startswith("в коде есть участки")]
     if failed:
         notes.append(f"файлов с ошибкой разбора: {len(failed)}")
+    checkpoint()
+    parser_after=cache_fingerprints(root,parser_languages)
+    if any(v and parser_after.get(k)!=v for k,v in parser_before.items()):
+        raise ValueError('Grammar cache changed during source analysis; retry update.')
     graph: dict[str, Any] = {
         "version": SCHEMA_VERSION, "built_at": time.time(), "source": {"git_head":git_head,"tool": "projectmap", "version": __version__, "metadata": inputs, "files": len(facts), "seconds": round(time.time() - started, 1)},
         "nodes": list(nodes.values()), "edges": sorted(edges.items.values(), key=lambda e: (e["from"], e["to"], e["rel"])), "notes": notes}
+    graph['source']['parser_fingerprints']=parser_after
     if scope is not None:
         graph['source']['authority'] = stamp(scope)
         if authority(root, config) != scope:

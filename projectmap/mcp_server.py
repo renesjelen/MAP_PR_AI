@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections import deque
 from pathlib import Path
@@ -126,6 +127,8 @@ class Graph:
         return (now.get(CONFIG_PATH), now.get(MODEL), frozenset(tracked))
 
     def guarded(self, fn, args, *, workflow=False):
+        from .cancellation import checkpoint
+        checkpoint()
         from .freshness import PRIMARY_PENDING,local
         if local(self.root,PRIMARY_PENDING).is_file():
             raise ValueError('Primary update is incomplete; retry update first.')
@@ -134,7 +137,9 @@ class Graph:
             if not workflow or self.path.is_file():
                 self.reload()
             before = self.scope_stamp()
+            checkpoint()
             text = fn(self, args)
+            checkpoint()
             if before != self.scope_stamp():
                 raise ValueError('Access scope changed; repeat after update.')
             return text
@@ -411,7 +416,7 @@ HANDLERS.update(task_tools.HANDLERS)
 
 
 def tool_schemas() -> list[dict[str, Any]]:
-    return [{"name": name, "description": about, "inputSchema": {"type": "object", "properties": props, "required": task_tools.REQUIRED.get(name, ["query"] if "query" in props else [])}}
+    return [{"name": name, "description": about, "inputSchema": {"type": "object", "properties": props, "required": task_tools.REQUIRED.get(name, ["query"] if "query" in props else []),"additionalProperties":False}}
             for name, about, props in TOOLS]
 
 
@@ -433,7 +438,8 @@ def error(mid, code, message, **data):
 def _valid(value, spec):
     kind = spec.get("type")
     if kind == "string":
-        return isinstance(value, str) and len(value) >= spec.get("minLength", 0) and value in spec.get("enum", [value])
+        return (isinstance(value,str) and spec.get('minLength',0)<=len(value)<=spec.get('maxLength',len(value))
+                and value in spec.get('enum',[value]) and ('pattern' not in spec or re.search(spec['pattern'],value) is not None))
     if kind == "integer":
         return type(value) is int and spec.get("minimum", value) <= value <= spec.get("maximum", value)
     if kind == "boolean":
@@ -441,7 +447,17 @@ def _valid(value, spec):
     if kind == "array":
         return (isinstance(value, list) and spec.get("minItems", 0) <= len(value) <= spec.get("maxItems", len(value))
                 and all(_valid(v, spec["items"]) for v in value))
+    if kind=='object':
+        if not isinstance(value,dict):return False
+        props=spec.get('properties',{});required=spec.get('required',[])
+        if not set(required)<=value.keys():return False
+        if spec.get('additionalProperties') is False and not value.keys()<=props.keys():return False
+        return all(_valid(v,props[k]) for k,v in value.items() if k in props)
     return True
+
+
+def valid_arguments(args,schema):
+    return isinstance(args,dict) and set(schema['required'])<=args.keys()<=schema['properties'].keys() and all(_valid(v,schema['properties'][k]) for k,v in args.items())
 
 
 def handle(message: dict, graph: Graph, *, compact_catalog=False) -> dict | None:
@@ -511,8 +527,7 @@ def handle(message: dict, graph: Graph, *, compact_catalog=False) -> dict | None
             result.update(content=[{"type": "text", "text": "Неизвестный инструмент"}], isError=True)
         else:
             schema = next(t["inputSchema"] for t in native if t["name"] == name)
-            if (not isinstance(args, dict) or any(k not in args for k in schema["required"])
-                    or any(not _valid(v, schema["properties"].get(k, {})) for k, v in args.items())):
+            if not valid_arguments(args,schema):
                 return error(mid, -32602, "Invalid tool arguments")
             try:
                 handler = HANDLERS[name]
@@ -521,7 +536,10 @@ def handle(message: dict, graph: Graph, *, compact_catalog=False) -> dict | None
                     if getattr(handler,'independent_read',False):
                         return handler(graph,args)
                     return graph.guarded(handler,args,workflow=getattr(handler,'workflow_read',False))
+                from .cancellation import checkpoint
+                checkpoint()
                 text = guard_call(graph.root,name,args,handler,invoke)
+                checkpoint()
                 result.update(content=[{"type": "text", "text": text}], isError=False)
             except Exception as exc:
                 from .config import public_config_failure
@@ -545,20 +563,54 @@ def serve(root: Path, graph_path: Path, *, compact_catalog=False) -> int:
             stream.reconfigure(encoding="utf-8")
         except Exception:  # noqa: BLE001
             pass
-    graph = Graph(root, graph_path, lazy=True)
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
+    from queue import Queue
+    from threading import Event,Lock,Thread
+    from .cancellation import bound
+    graph=Graph(root,graph_path,lazy=True)
+    # One graph-owning worker preserves ordering and session state. The reader
+    # can receive a cancellation even while the worker is in a tool call.
+    inbox=Queue(maxsize=128);lock=Lock();pending={};eof=object()
+    def read():
         try:
-            message = json.loads(line)
-        except json.JSONDecodeError:
-            reply = error(None, -32700, "Parse error")
-        else:
-            reply = handle(message, graph, compact_catalog=compact_catalog)
+            for line in sys.stdin:
+                line=line.strip()
+                if not line:continue
+                try:message=json.loads(line)
+                except json.JSONDecodeError:
+                    inbox.put((None,None,error(None,-32700,'Parse error')));continue
+                if isinstance(message,dict) and message.get('jsonrpc')=='2.0' and message.get('method')=='notifications/cancelled' and 'id' not in message:
+                    params=message.get('params',{});rid=params.get('requestId') if isinstance(params,dict) else None
+                    if type(rid) in (str,int):
+                        with lock:
+                            event=pending.get(rid)
+                            if event is not None:event.set()
+                    continue
+                rid=message.get('id') if isinstance(message,dict) else None
+                event=None;duplicate=False
+                if type(rid) in (str,int):
+                    with lock:
+                        if rid in pending:duplicate=True
+                        else:event=Event();pending[rid]=event
+                if duplicate:inbox.put((None,None,error(rid,-32600,'Duplicate outstanding request ID')))
+                else:inbox.put((message,event,None))
+        finally:inbox.put(eof)
+    Thread(target=read,daemon=True,name='mcp-stdin').start()
+    while True:
+        item=inbox.get()
+        if item is eof:break
+        message,event,reply=item
+        if reply is None:
+            with bound(event):
+                if event is None or not event.is_set():reply=handle(message,graph,compact_catalog=compact_catalog)
+        if event is not None:
+            with lock:
+                # Once removed, a late cancellation cannot retract a completed response.
+                if event.is_set():reply=None
+                pending.pop(message['id'],None)
         if reply is not None:
-            sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+            try:
+                sys.stdout.write(json.dumps(reply,ensure_ascii=False)+'\n');sys.stdout.flush()
+            except BrokenPipeError:return 0
     return 0
 
 

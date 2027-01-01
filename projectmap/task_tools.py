@@ -19,7 +19,7 @@ TOOLS = [
     ("context_many", "Пакет имён или путей. ? = связь по имени. Влияние один раз на файл.",
      {"queries": BATCH, "focus": Q, "offset": INT, "limit": INT,
       "max_tokens":{"type":"integer","minimum":128,"maximum":8192}}),
-    ("get_symbol_source", "Проверенный код символа. Для вызова Python через импорт или подключённый SCIP укажите at=файл.py:строка вызова, query как в коде без скобок. receiver=? — классы из журнала, полное имя — наблюдавшийся переход. max_tokens — выборка, focus — буквальный текст, radius — соседи. with_revision — JSON для клиента без session. Для повтора с сохранённым ответом передайте session и since=receipt.", {"query": Q, "at": Q, "at_utf16": {"type":"array","description":"Optional exact terminal identifier [line0,start,end] in UTF-16 code units; half-open range.","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":2147483647}}, "receiver": Q, "signature_only": {"type": "boolean"}, "expected_revision": Q, "expected_proof": Q, **source_window.OPTIONS}),
+    ("get_symbol_source", "Проверенный код символа из сохранённого файла на диске (несохранённый буфер редактора не читается). Для вызова Python через импорт или подключённый SCIP укажите at=файл.py:строка вызова, query как в коде без скобок. receiver=? — классы из журнала, полное имя — наблюдавшийся переход. max_tokens — выборка, focus — буквальный текст, radius — соседи. with_revision — JSON для клиента без session. Для повтора с сохранённым ответом передайте session и since=receipt.", {"query": Q, "at": Q, "at_utf16": {"type":"array","description":"Optional exact terminal identifier [line0,start,end] in UTF-16 code units; half-open range.","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":2147483647}}, "receiver": Q, "signature_only": {"type": "boolean"}, "expected_revision": Q, "expected_proof": Q, **source_window.OPTIONS}),
     ("explore", "Вопрос или позиция в сохранённом коде. Различает подтверждение, гипотезу, неоднозначность, отсутствие, устаревание и блокировку. Для подтверждённого перехода верните source_request в get_symbol_source.",
      {"query": Q, "at": Q, "at_utf16": {"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":2147483647}}, "receiver": Q, "max_tokens": {"type":"integer","minimum":384,"maximum":8192}}),
     ("trace_flow", "Кратчайший путь вызовов от query до target.", {"query": Q, "target": Q, "depth": INT, "effect":{"type":"string","enum":["reference","write"]}}),
@@ -477,11 +477,13 @@ def detect_changes(g, args):
                 if key in ('modified','removed'):
                     lines.append(tool_impact(g, {'query':path,'routes':args.get('routes',False)}))
         return '\n'.join(lines) or 'Изменений относительно индекса нет'
-    from subprocess import check_output, DEVNULL, CalledProcessError
+    from subprocess import check_output, DEVNULL, CalledProcessError, TimeoutExpired
     config = load_config(g.root)
     try:
-        raw = check_output(["git", "-C", str(g.root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], stderr=DEVNULL)
+        raw = check_output(["git", "-C", str(g.root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], stdin=DEVNULL,stderr=DEVNULL,timeout=12)
         paths = raw.decode("utf8").split("\0")
+    except TimeoutExpired as exc:
+        raise ValueError("Git inventory timed out; retry after verifying local Git access.") from exc
     except (OSError, CalledProcessError):
         paths = tracked_files(g.root)
     current = {p for p in paths if p and not config.is_ignored(p) and (g.root / p).is_file()

@@ -36,6 +36,9 @@ def session(raw):
     if c.get('scope_review'):state['scope_review']=c['scope_review']
     if raw.get('maintenance'):
         m=raw['maintenance'];state['maintenance']={'structure':m['structure'],'enrichment':m['enrichment']['state'],'next':m.get('next')}
+        if m.get('parsing'):
+            state['maintenance']['parsing']=m['parsing']['status']
+            if m['parsing'].get('grammar_errors'):state['maintenance']['grammar_errors']=m['parsing']['grammar_errors']
     if 'stage' in s and s['stage']=='choose_task':
         state['choose_task']=True
     if review:

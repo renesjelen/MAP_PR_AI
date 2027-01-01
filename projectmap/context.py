@@ -29,9 +29,11 @@ def tracked_files(root: Path, *, config=None) -> list[str]:
         return sorted(p for p in scope.pins if (config is None or not config.is_ignored(p))
                       and (base/p).resolve() == base/p and (base/p).is_file())
     try:
-        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, check=True).stdout
+        out = subprocess.run(["git", "-C", str(root), "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=12).stdout
         names = [p for p in out.decode("utf-8").split("\0") if p]
         return sorted({p for p in names if not private(p) and (config is None or not config.is_ignored(p)) and (root/p).is_file() and (root/p).resolve() == root.resolve()/p})
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError('Git inventory timed out; retry after verifying local Git access.') from exc
     except (OSError, subprocess.CalledProcessError):
         pass
     found: list[str] = []

@@ -153,8 +153,8 @@ def tests_probe(ctx: ProjectContext) -> list[Coverage]:
 
 def history_probe(ctx: ProjectContext) -> list[Coverage]:
     try:
-        out = subprocess.run(["git", "-C", str(ctx.root), "log", "--format=%H"], capture_output=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
+        out = subprocess.run(["git", "-C", str(ctx.root), "log", "--format=%H"],stdin=subprocess.DEVNULL,capture_output=True,check=True,timeout=12).stdout
+    except (OSError, subprocess.CalledProcessError,subprocess.TimeoutExpired):
         return []
     expected = [h[:8] for h in out.decode().split() if h]
     present = {str(n["id"]).split(":", 1)[-1][:8] for n in ctx.nodes_of("commit")}

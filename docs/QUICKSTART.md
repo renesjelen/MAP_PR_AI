@@ -55,3 +55,16 @@ python map.py enrich --root $root
 
 This command resumes missing or changed summaries on a verified graph, with progress and durable bounded checkpoints. It does not rebuild the graph or invoke the model autonomously in the background. A changed model revision, damaged cache, incomplete primary update, or active release scope blocks resume. A nonzero exit indicates interrupted, incomplete or blocked enrichment. Use the status command to inspect progress before continuing.
 Use `enrich --root $root --max-items 200` for a bounded run: at most 200 newly selected symbols across the configured layers, with up to one retry per symbol, then an explicit partial result if more remain. By default implementation paths are considered before tests, generated files and vendor code, using a path heuristic only. `--order graph` retains graph order. No structural nodes or already valid cached descriptions are dropped by this ordering.
+## Offline package run and parser diagnostics
+
+After preparing a local wheel and the required dependency cache, run the launcher offline, without model services. Pin the wheel by its recorded SHA-256, not just its name.
+
+```powershell
+uvx --offline --from $wheel map-pr-ai setup --root $root --offline
+uvx --offline --from $wheel map-pr-ai call --root $root --offline get_symbol_source --query total_order
+uvx --offline --from $wheel map-pr-ai maintain --root $root --offline
+```
+
+The first `--offline` belongs to uvx (package resolution); the launcher flag prevents missing grammar acquisition and disables local models. If no grammar is available, Python and other supported native extractors remain usable, while `verify` / `maintain` reports partial parsing. Prepare the required local parser cache and retry `update --offline`; a changed cached grammar fingerprint invalidates the previous map even if source files did not change. `ok` for the artifact receipt is distinct from full semantic coverage. Unknown tool arguments are rejected rather than ignored.
+
+MCP reads the saved on-disk file, not an unsaved editor buffer. Cancellation is cooperative: queued requests are discarded, active requests observe checkpoints and cancelled responses are suppressed. Blocking native/OS calls are not forcibly terminated, and cancellation cannot retract already delivered bytes or completed writes. Restart the stdio session after a transport failure. Model clients and OS combinations require their own actual test, not just a successful Inspector probe.

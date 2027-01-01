@@ -118,7 +118,9 @@ def _ignored_root(root, cfg):
     import subprocess
     try:
         ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", "."],
-                                 capture_output=True).returncode == 0
+                                 stdin=subprocess.DEVNULL,capture_output=True,timeout=12).returncode == 0
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError('Git ignore check timed out; retry after verifying local Git access.') from exc
     except OSError:
         return False
     return ignored and not tracked_files(root, config=cfg)
@@ -155,6 +157,14 @@ def verify(root, *, complete=False, seal=False, seal_writer=None):
     if not graph.get("source", {}).get("files") and _ignored_root(root, cfg):
         problems.append(_EMPTY)
     changes = differences(root, graph, cfg)
+    from .grammars import cache_fingerprints
+    parser_languages=[n.get('analysis',{}).get('language') for n in graph['nodes'] if n['kind']=='file']
+    current_parsers=cache_fingerprints(root,parser_languages)
+    saved_parsers=graph.get('source',{}).get('parser_fingerprints')
+    parser_state='unrecorded' if saved_parsers is None and current_parsers else 'current' if saved_parsers is None or saved_parsers==current_parsers else 'changed'
+    if any(h=='unreadable' for items in current_parsers.values() for _,h in items):
+        parser_state='unverified';problems.append('Local grammar cache cannot be verified; repair cache before update.')
+    if parser_state=='changed':problems.append('Local grammar cache changed since index; update first.')
     if any(changes.values()):
         problems.append('Состав или содержимое проекта изменились после индексации')
     local_annotation_coverage=None
@@ -225,13 +235,18 @@ def verify(root, *, complete=False, seal=False, seal_writer=None):
         if saved != expected:
             problems.append('Нет согласованной записи о сборке графа, Markdown и HTML. Запустите update')
     from .adapter_web import http_review
+    parse_errors=[n.get('analysis',{}).get('error') for n in graph['nodes'] if n['kind']=='file' and n.get('analysis',{}).get('error')]
+    missing_grammars=sum(isinstance(e,str) and e.startswith('Grammar unavailable offline:') for e in parse_errors)
+    grammar_errors=sum(isinstance(e,str) and e.startswith(('Grammar unavailable offline:','Grammar unavailable:','нет грамматики ')) for e in parse_errors)
+    parsing={'status':'partial' if parse_errors else 'no_reported_errors','files_with_errors':len(parse_errors),'grammar_errors':grammar_errors,'missing_offline_grammars':missing_grammars,'cache_signature':parser_state}
+    if grammar_errors or parser_state!='current':parsing['next']='Prepare the required local grammar cache and retry update; current file inventory is not full semantic coverage.'
     from .knowledge_tools import revision
     now=revision(root)
     indexed=graph['source'].get('git_head')
     state='unknown' if not now or not indexed else 'same' if now==indexed else 'different'
     return {'revision':dict(current=now,indexed=indexed,status=state),
             'ok': not problems, 'version': __version__, 'files': graph['source']['files'],
-            'http_review': http_review(graph),
+            'http_review': http_review(graph), 'parsing': parsing,
              'rows': summary['rows'], 'unfinished': summary['unfinished'],
             'public_unfinished': public_unfinished, 'profiles': profiles,
             'changes': changes, 'errors': problems}
@@ -287,6 +302,7 @@ def verify_public(root, *, complete=False, profile=None):
                 return result
             coverage=annotations.public_coverage(graph,cfg,model["profiles"][active]["pins"])
             result.update(coverage)
+            result['parsing']=check['parsing']
             if complete and (coverage["unfinished"] or coverage["scope_unresolved"]):
                 result["ok"]=False
                 result["errors"]=["Public descriptions or row scope are incomplete"]

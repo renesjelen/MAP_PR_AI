@@ -29,8 +29,8 @@ def read_history(root: Path, limit: int = 500) -> list[Commit]:
         out = subprocess.run(
             ["git", "-C", str(root), "log", "-n", str(limit), "--name-only", "--no-renames",
              f"--format={RECORD}%H{FIELD}%an{FIELD}%aI{FIELD}%s"],
-            capture_output=True, check=True).stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.CalledProcessError):
+            stdin=subprocess.DEVNULL,capture_output=True,check=True,timeout=12).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.CalledProcessError,subprocess.TimeoutExpired):
         return []
     commits: list[Commit] = []
     for block in out.split(RECORD):

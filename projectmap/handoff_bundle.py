@@ -65,7 +65,7 @@ def _git(root, args):
     # Fixed read-only Git operations; no project execution or commit metadata text.
     try:
         env=dict(os.environ,GIT_OPTIONAL_LOCKS='0',GIT_TERMINAL_PROMPT='0',GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull,GIT_CEILING_DIRECTORIES=str(root.parent))
-        p=subprocess.run(['git','-C',str(root),*args],capture_output=True,check=True,timeout=10,env=env)
+        p=subprocess.run(['git','-C',str(root),*args],stdin=subprocess.DEVNULL,capture_output=True,check=True,timeout=10,env=env)
         return p.stdout.decode('utf8').strip()
     except (OSError,ValueError,subprocess.SubprocessError):return None
 
@@ -88,7 +88,7 @@ def _worktree_git(root,args):
         env.update(GIT_OPTIONAL_LOCKS='0',GIT_TERMINAL_PROMPT='0',GIT_CONFIG_NOSYSTEM='1',
                    GIT_CONFIG_GLOBAL=os.devnull,GIT_CEILING_DIRECTORIES=str(root.parent))
         p=subprocess.run(['git','-C',str(root),'-c','core.fsmonitor=false','--literal-pathspecs',*args],
-                         capture_output=True,check=True,timeout=10,env=env)
+                         stdin=subprocess.DEVNULL,capture_output=True,check=True,timeout=10,env=env)
         return p.stdout.decode('utf8')
     except (OSError,ValueError,subprocess.SubprocessError):return None
 
