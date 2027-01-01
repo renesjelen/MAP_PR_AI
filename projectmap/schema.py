@@ -100,9 +100,32 @@ class Problem:
     message: str
 
 
+class UnsupportedGraphVersion(ValueError):
+    """An explicit schema unknown to this build, not a damaged cache."""
+
+
+def require_graph_version(graph):
+    # Versionless legacy fixtures remain readable; explicit unknown formats do not.
+    if isinstance(graph, dict) and 'version' in graph and graph['version'] != SCHEMA_VERSION:
+        raise UnsupportedGraphVersion('Unsupported graph schema; preserve the original map and use a compatible reader.')
+
+
+def protect_existing_graph(path):
+    import json
+    try:
+        graph = json.loads(path.read_text(encoding='utf8'))
+    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        return  # Missing or corrupt cache has its own recovery path.
+    require_graph_version(graph)
+
+
 def validate_graph(graph: dict[str, Any]) -> list[Problem]:
     """Проверить целостность графа: поля, повторы id, висячие рёбра, неизвестные виды узлов и связей."""
     problems: list[Problem] = []
+    try:
+        require_graph_version(graph)
+    except UnsupportedGraphVersion as exc:
+        return [Problem("error", str(exc))]
     nodes = graph.get("nodes")
     edges = graph.get("edges")
     if not isinstance(nodes, list) or not isinstance(edges, list):

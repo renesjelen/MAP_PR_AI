@@ -124,6 +124,10 @@ def install(root,a):
         f.write('\n'+block)
 
 def setup(root,a):
+    from .schema import protect_existing_graph
+    from .freshness import local, PRIMARY_PENDING
+    if not local(root,PRIMARY_PENDING).is_file():
+        protect_existing_graph(local(root,load_config(root).graph))
     config = root/CONFIG_PATH
     if not config.exists():
         result,lines = run_init(root)

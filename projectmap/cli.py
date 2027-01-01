@@ -120,6 +120,8 @@ def build_and_write(root: Path, config: Config, output: Path, *, metrics: bool =
     from .scope import authority
     if authority(root,config) is not None:
         raise ValueError('Scoped graph requires sealed transactional update')
+    from .schema import protect_existing_graph
+    protect_existing_graph(output)
     graph = build_graph(root, config, history_limit=history_limit)
     if metrics:
         enrich(graph, MetricsOptions(**config.metrics))

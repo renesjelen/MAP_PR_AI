@@ -73,7 +73,8 @@ class Graph:
         mtime = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
         if mtime == self._mtime:
             return
-        self.data = json.loads(self.path.read_text(encoding="utf-8"))
+        from .context import load_graph
+        self.data = load_graph(self.path)
         self._mtime = mtime
         self.nodes = {n["id"]: n for n in self.data["nodes"]}
         self._exact_cache = None

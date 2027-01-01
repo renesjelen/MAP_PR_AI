@@ -45,7 +45,10 @@ def tracked_files(root: Path, *, config=None) -> list[str]:
 
 
 def load_graph(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    from .schema import require_graph_version
+    graph = json.loads(path.read_text(encoding="utf-8"))
+    require_graph_version(graph)
+    return graph
 
 
 class ProjectContext:

@@ -29,7 +29,7 @@ from .metrics import MetricsOptions, enrich
 from .release import require
 from .scaffold import render_document
 from . import row_annotations as annotations
-from .schema import validate_graph
+from .schema import validate_graph, protect_existing_graph
 from .view import build_view
 
 STATE=PRIMARY_STORE+'state.json'
@@ -311,6 +311,7 @@ def update(root,*,full=False):
     targets=[graph_path,md,html,atlas,receipt,state,ledger]+([scope_proofs] if scope is not None or scope_proofs.is_file() else [])
     require(len(set(targets))==len(targets),'Publication paths overlap')
     if _ignored_root(root,cfg):raise ValueError(_EMPTY)
+    if not pending(root):protect_existing_graph(graph_path)
     with exclusive(root,lock_path=LOCK):
         # Recovery is done before any optional fast path and before reading prior facts.
         if pending(root):
@@ -327,6 +328,7 @@ def update(root,*,full=False):
                 if optional not in saved_paths and optional in old.outputs:
                     del old.outputs[optional]
             old.recover()
+        protect_existing_graph(graph_path)
         require(history_sealed(root,scope_proofs),'Historical scope annotation ledger is unverified; preserve it and repair local proof')
         if not full and not (os.getenv('PROJECTMAP_NO_MODELS')!='1' and cfg.description_model and cfg.description_paths):
             existing=verify(root)
