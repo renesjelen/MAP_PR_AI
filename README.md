@@ -1,25 +1,33 @@
-# MAP_PR_AI — Living Engineering Memory for AI Agents
+# MAP_PR_AI — Local MCP Code Graph and Engineering Memory for AI Agents
 
 [Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [RC6 notes](docs/releases/1.0.0-rc6.en.md) · [MIT](LICENSE)
 
+MAP_PR_AI is a local-first Model Context Protocol (MCP) server and command-line tool that builds a code graph and maintains project context for AI coding agents. It helps an agent navigate an existing repository, inspect source evidence, track a planned change and hand unfinished work to another session without relying solely on conversation history. It is not a coding agent, hosted service or guarantee of correct generated code.
+
+**1.0.0-rc6 · Public Preview · source distribution.** Independent acceptance is incomplete; the [public Windows CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53058803267) reports failures.
+
 ![MAP_PR_AI: source graph, verified context, engineering memory](docs/assets/project-map.svg)
 
-**1.0.0-rc6 · Public Preview · source distribution.**
-
-MAP_PR_AI is a local-first code intelligence and engineering-memory MCP server. It maps repositories, records context tied to source and helps an agent continue work across sessions. It is not a coding agent, hosted service or guarantee of correct generated code.
+## What can an AI coding agent do with MAP_PR_AI?
 
 | Capability | What it provides |
 | --- | --- |
 | Source graph | Symbols, imports, calls, UI entry points, HTTP routes, data structures, tests and documented decisions |
 | Navigation | Focused source excerpts, Python import and SCIP navigation; conservative refusal for ambiguous references |
-| Living map | Update and freshness checks, editable Markdown and HTML maps |
+| Incremental indexing | Update with eligible cached facts, force a full rebuild, check freshness; read Markdown and HTML maps |
 | Handoff | Task plans, saved review, checkpoints, revision-linked local check receipts and strict handoff validation |
 | Analysis | Advisory change/coverage plans, scoped knowledge, federation and comparison of observed behavior |
 | Local-first | Structural operation without a hosted model, optional local semantic search and enrichment |
 
-## Get started
+### Example use cases
 
-Python 3.10+ and a disposable project copy. Install dependencies from source; optionally build a local wheel for MCP configuration.
+- **Onboard into an unfamiliar codebase.** Ask which route handles an action, which functions and tests are connected, and where the evidence is located.
+- **Review a change.** Record the intended scope, compare actual source changes, update the map and explicitly run the relevant trusted checks.
+- **Resume another agent's task.** Read the saved plan, checkpoint and evidence, then distinguish confirmed work from remaining checks.
+
+## Quick start: build a code map without a model
+
+Python 3.10+ and a disposable project copy. First-time dependency and parser installation may need network access. Install dependencies from source; optionally build a local wheel for MCP configuration.
 
 ```powershell
 py -3.10 -m venv .venv
@@ -31,13 +39,63 @@ Copy-Item -Recurse examples\onboarding $root
 .\.venv\Scripts\python.exe map.py call --root $root --no-models agent_start --max-tokens 768
 ```
 
-[Full instructions: connect an MCP client and resume work](docs/QUICKSTART.md).
+The [synthetic cart project](examples/onboarding/) contains a small function, tests and a documented contract: prices are integer kopecks, the empty cart totals zero, and items priced at 19 and 30 total 49. Ask the agent to locate the calculation, the decision behind it and the checks that support it. Read the actual source before editing; finding a test does not mean it passed.
+
+After a change, update that same disposable copy:
+
+```powershell
+.\.venv\Scripts\python.exe map.py update --root $root --no-models
+```
+
+[Full Windows quick start, Linux/macOS notes and MCP client configuration](docs/QUICKSTART.md). Fresh-platform qualification remains open.
+
+## How MCP and engineering memory fit together
+
+Configure an MCP client to start the local stdio server with your selected project root. The [quick start](docs/QUICKSTART.md#mcp-configuration) shows how to generate configuration from an exact local wheel or use the installed executable.
+
+The intended agent workflow is:
+
+1. Start with `agent_start` and inspect the existing task, source and current revision.
+2. Before editing, save the task and approved checks using `task_prepare`.
+3. Review changes with `change_review` and update the index.
+4. Explicitly execute trusted local checks using `run-check`; inspect `rerun-plan` and actual receipts.
+5. Save `checkpoint-task` and validate `handoff-bundle --strict` before passing work to a fresh session.
+
+See the [current workflow instructions](docs/QUICKSTART.md#working-with-a-live-map). A checkpoint or an advisory regression plan is not a successful test or independent attestation.
+
+## Architecture
+
+Source files, documentation, tests and Git state feed language extraction and relationship resolution. The resulting graph supports source lookup, code navigation, freshness checks and Markdown/HTML maps. A separate local record of tasks, decisions and observations supplies engineering memory. MCP and CLI expose the graph and task context to the agent.
+
+Optional local model or embedding connections can enrich retrieval; they do not establish structural truth. Supported language and framework relationships vary, and dynamic calls can remain unresolved.
+
+[Architecture reference](docs/ARCHITECTURE.md) · [Module map](docs/MODULES.md) · [Synthetic examples](docs/EXAMPLES.md). These include earlier-version reference material; use the current quick start for invocation.
 
 ## Observations and limits
 
 Structural maps have been produced for 29 third-party repositories, including Aider, GitNexus, Serena and SCIP. Semantic enrichment is a separate step. This demonstrates practical indexing scale, not measured superiority or validated accuracy across all repositories. [Earlier benchmark history](docs/BENCHMARKS.md) is not RC6 acceptance evidence.
 
-The full candidate was checked against its file manifest. A full RC6 regression run and independent version-1.0 acceptance are **not completed**. Check execution is explicit; local receipts are not independent attestations and arbitrary commands are not sandboxed. Platform qualification, process-tree termination, runtime ACLs, dynamic-language resolution and measured agent benefit remain open.
+The full local candidate was checked against its file manifest; the public source release is a reviewed subset. The [public CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53058803267) did not pass. Full regression qualification and independent version-1.0 acceptance are **not completed**. Check execution is explicit; local receipts are not independent attestations and arbitrary commands are not sandboxed. Platform qualification, process-tree termination, runtime ACLs, dynamic-language resolution and measured agent benefit remain open.
+
+## FAQ
+
+### Is MAP_PR_AI a coding agent or an MCP server?
+It is an MCP server and CLI that supplies code navigation and project context. Your coding agent remains responsible for decisions, edits and verification.
+
+### Can it run without an API key or GPU?
+Structural operation can run locally with models disabled using `--no-models`. Dependencies and grammars may need initial downloads. Semantic enrichment is optional; review its endpoints before enabling it.
+
+### Does the graph update when source code changes?
+Use `map.py update`. The current implementation can reuse eligible cached facts; `--full` forces a full build. Confirm freshness rather than relying on an old map. Update costs and coverage depend on the project.
+
+### What languages does it understand?
+It includes Python and BSL support, Tree-sitter language extraction, selected framework adapters and SCIP import. Supported relationships and precision vary by parser, language and framework. It cannot resolve every dynamic call.
+
+### Does this guarantee fewer tokens or correct code?
+No. Bounded context may help the agent avoid unnecessary reading, but earlier experiments had mixed costs and outcomes. Compare the same task and model under a controlled protocol.
+
+### Is private source sent to the cloud?
+Core indexing and navigation are local. Optional services, grammar downloads and client tools can involve network access. Keep generated graphs, session imports and task records private. Run only trusted commands with ordinary user permissions; the project does not sandbox arbitrary commands. See [security and privacy](SECURITY.md).
 
 ## Documentation
 
