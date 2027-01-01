@@ -214,7 +214,7 @@ def _cache_stats(cache,reason):
                 dependencies=cache.dependencies)
 
 def _refresh_descriptions(root,path,cfg):
-    if cfg.description_model and cfg.description_paths:
+    if os.getenv('PROJECTMAP_NO_MODELS')!='1' and cfg.description_model and cfg.description_paths:
         from .descriptions import refresh
         from .mcp_server import Graph
         g=Graph(root,path)
@@ -328,7 +328,7 @@ def update(root,*,full=False):
                     del old.outputs[optional]
             old.recover()
         require(history_sealed(root,scope_proofs),'Historical scope annotation ledger is unverified; preserve it and repair local proof')
-        if not full and not (cfg.description_model and cfg.description_paths):
+        if not full and not (os.getenv('PROJECTMAP_NO_MODELS')!='1' and cfg.description_model and cfg.description_paths):
             existing=verify(root)
             if existing.get('ok') and load_graph(graph_path)['source'].get('git_head')==revision(root):
                 print(json.dumps(dict(existing,rebuilt=False,cache=dict(mode='unchanged',parsed=0,reused=0)),ensure_ascii=False))

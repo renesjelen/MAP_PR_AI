@@ -34,6 +34,8 @@ def session(raw):
     state=dict(pick(s,'task','stage','map','next_tool','baseline_available','available_tasks'),
                **pick(c,'basis','pending','available'))
     if c.get('scope_review'):state['scope_review']=c['scope_review']
+    if raw.get('maintenance'):
+        m=raw['maintenance'];state['maintenance']={'structure':m['structure'],'enrichment':m['enrichment']['state'],'next':m.get('next')}
     if 'stage' in s and s['stage']=='choose_task':
         state['choose_task']=True
     if review:

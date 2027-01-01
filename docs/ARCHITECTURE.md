@@ -35,3 +35,7 @@ For implementation entry points and all files see [module map](MODULES.md). For 
 ### Interrupted primary publication
 
 A primary update has one writer lock and a generation-specific pending record and backup set. Readers must refuse pending output. The writer validates its generation and destination digests before each published write and before completion. A completed writer cannot reopen its generation or recover a newer pending generation. Recovery accepts the previous schema-1 journal as well as schema 2; it verifies saved backup digests and keeps independent changes for a subsequent validation. If recovery cannot safely complete, retain the pending marker and retry `update` after correcting the underlying error. Never remove the marker to force a partial graph to appear current.
+
+### Explicit structural maintenance
+
+`map.cmd maintain --root <project>` reports missing, stale, pending or current structure and the independent enrichment state without writing or calling a model. `map.cmd maintain --root <project> --apply` refreshes the verified structure while preserving existing enrichment caches; repeated unchanged input does not rebuild. A saved change review reports the same read-only status and never silently replaces the graph that was used to plan the change. To explicitly authorize bounded local inference, use `--apply --enrich --max-items 200`; it is unavailable in active release scope or when models are disabled. Model-revision verification is not implied by matching cached IDs. No services or global hooks are installed.

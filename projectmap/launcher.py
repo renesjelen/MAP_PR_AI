@@ -168,7 +168,7 @@ def main(argv):
     if PORTABLE:
         os.environ.setdefault('PROJECTMAP_GRAMMARS', str(HERE/'assets/grammars'))
         os.environ.setdefault('TIKTOKEN_CACHE_DIR', str(HERE/'assets/tokenizer'))
-    cmds = 'setup memory update verify adopt-legacy follow compare bsl-sync scip observations mcp mcp-config call measure sync note doctor selftest handoff-bundle register-check run-check rerun-plan checkpoint-task explain-line takeover-pair ts-links'.split()
+    cmds = 'setup memory update verify maintain adopt-legacy follow compare bsl-sync scip observations mcp mcp-config call measure sync note doctor selftest handoff-bundle register-check run-check rerun-plan checkpoint-task explain-line takeover-pair ts-links'.split()
     if argv and argv[0]=='core':
         return cli.main(argv[1:])
     if argv and argv[0] not in cmds+['-h','--help']:
@@ -179,13 +179,18 @@ def main(argv):
         s = sub.add_parser(name)
         if name=='doctor':
             s.add_argument('--gpu',action='store_true')
-        if name in ('doctor','setup','update','call','mcp','mcp-config','adopt-legacy'):
+        if name in ('doctor','setup','update','call','mcp','mcp-config','adopt-legacy','maintain'):
             s.add_argument('--no-models',action='store_true',help='Disable local model requests and GPU reranking for this process')
         if name in ('setup','mcp-config'):
             s.add_argument('--uvx-from',type=Path,help='Exact local wheel used for the MCP configuration')
         if name in ('doctor','selftest'):
             continue
         s.add_argument('--root',type=Path,required=True)
+        if name=='maintain':
+            s.add_argument('--apply',action='store_true',help='Explicitly refresh verified structure; no model by default')
+            s.add_argument('--enrich',action='store_true',help='Explicit bounded local enrichment after structural update')
+            s.add_argument('--max-items',type=int)
+            continue
         if name=='explain-line':
             s.add_argument('--path',required=True)
             s.add_argument('--line',type=int,required=True)
@@ -364,6 +369,11 @@ def main(argv):
     for rel in ('.projectmap',CONFIG_PATH,'.projectmap/out','.gitignore'):
         if (root/rel).resolve()!=root/rel:
             raise ValueError('Ссылка вместо '+str(rel))
+    if a.cmd=='maintain':
+        from projectmap.maintenance import run
+        result=run(root,apply=a.apply,enrich=a.enrich,max_items=a.max_items)
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        return int(a.apply and (result.get('after',{}).get('structure')!='current' or not result.get('enrich',{'ok':True}).get('ok')))
     if a.cmd=='adopt-legacy':
         from projectmap.row_annotations import prepare_legacy_adoption
         print(json.dumps(prepare_legacy_adoption(root),ensure_ascii=False,indent=2))

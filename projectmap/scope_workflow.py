@@ -371,6 +371,9 @@ def dispatch(name,g,args,*,save=False):
                                        unreviewed_prose_withheld=bool(private))
         else:raise ValueError('Scoped workflow view not available without proof')
         if saved:result['saved_record']=saved
+        if name in ('agent_start','change_review'):
+            from .maintenance import report as maintenance_report
+            result['maintenance']=maintenance_report(g.root,result.get('health'))
         if len(options)>1:
             result.update(stage='choose_task',next_tool='task_resume',tasks=options)
         result.update(authority=scope.digest,scope_limited=True,commands_executed=False,release_authorized=False,

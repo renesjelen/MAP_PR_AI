@@ -308,6 +308,9 @@ def dispatch(name,g,args,*,save=False):
                 from .following import preview
                 try:result['architecture']=overview(preview(root).get('architecture'),'working')
                 except (ValueError,OSError):result['architecture']=None
+        if name in ('agent_start','project_health'):
+            from .maintenance import report as maintenance_report
+            result['maintenance']=maintenance_report(root,result.get('health') if name=='agent_start' else result)
         if name=='agent_start':
             result['handoff_bundle']={'command':'handoff-bundle --task <task-id>','publish_flag':'--publish','automatic_execution':False,
                                       'authored_refs':'CLI --save agent_handoff: use note_refs or [map:TASK:kind] lines in visible .md paths. Kinds goal, constraint, decision, last_result, next_effect.',
@@ -379,6 +382,9 @@ def dispatch(name,g,args,*,save=False):
         result=dict(result,saved=dest)
         if name=='change_review':
             result['review_digest']=worklog.digest(worklog.latest(root,task,'review'))
+    if name=='change_review':
+        from .maintenance import report as maintenance_report
+        result['maintenance']=maintenance_report(root)
     if args.get('compact') and 'regression' in result:
         full=result['regression']
         result['regression']={k:full[k] for k in ('journey_order','check_order','missing_tests',
