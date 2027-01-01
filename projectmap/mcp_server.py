@@ -34,7 +34,10 @@ TOOLS: list[tuple[str, str, dict[str, Any]]] = [
     ("neighbors", "Окрестность узла в графе: кто связан с ним на глубине 1–3.",
      {"query": {"type": "string"}, "depth": {"type": "integer", "default": 1}, "direction": {"type": "string", "enum": ["both", "in", "out"], "default": "both"}}),
     ("impact", "Что заденет правка файла: файлы, которые зависят от него напрямую и через цепочку (глубина 1–4), и тесты на него.",
-     {"query": {"type": "string"}, "depth": {"type": "integer", "default": 2}, "runtime_evidence": {"type": "boolean", "default": False}, "routes":{"type":"boolean","default":False}}),
+     {"query": {"type": "string"}, "depth": {"type": "integer", "default": 2}, "runtime_evidence": {"type": "boolean", "default": False}, "routes":{"type":"boolean","default":False},
+      "mode":{"type":"string","enum":["files","witnesses"],"default":"files"},
+      "limit":{"type":"integer","minimum":1,"maximum":100},"offset":{"type":"integer","minimum":0},
+      "max_tokens":{"type":"integer","minimum":384,"maximum":8192},"since":{"type":"string"}}),
     ("stats", "Сводка по карте: узлы и связи по видам, подсистемы, группы связности, хабы, файлы не на своём месте.", {}),
     ("coverage", "Охват карты по слоям: какая доля проекта описана в графе и что пропущено.", {}),
 ]
@@ -72,6 +75,7 @@ class Graph:
         self.data = json.loads(self.path.read_text(encoding="utf-8"))
         self._mtime = mtime
         self.nodes = {n["id"]: n for n in self.data["nodes"]}
+        self._exact_cache = None
         self.out: dict[str, list[dict[str, Any]]] = {}
         self.inc: dict[str, list[dict[str, Any]]] = {}
         self.owner = {i: i for i, n in self.nodes.items() if n["kind"] == "file"}
@@ -153,6 +157,35 @@ class Graph:
             return node_id
         where = f" — {n['path']}:{n['line']}" if n.get("path") and n.get("line") else f" — {n['path']}" if n.get("path") else ""
         return f"{n['kind']} {n.get('label', node_id)}{where}"
+
+    def exact_matches(self, query):
+        """Lazy indexes of the current visible node dictionary only."""
+        cache=getattr(self,"_exact_cache",None)
+        if cache is None or cache[0] is not self.nodes or cache[1]!=len(self.nodes):
+            exact,bsl,qualified,path_label={},{},{},{}
+            def record(index, key, node):
+                index.setdefault(key,[]).append(node)
+            for node in self.nodes.values():
+                if node["kind"] not in ("file","symbol"):continue
+                key=node["id"].partition(":")[2]
+                for value in dict.fromkeys((node["label"],key)):
+                    record(exact,value,node)
+                if node["kind"]=="symbol":
+                    if node.get("lang")=="bsl":
+                        for value in dict.fromkeys((node["label"].casefold(),key.casefold())):
+                            record(bsl,value,node)
+                    record(qualified,key.partition("::")[2],node)
+                    if node.get("path"):
+                        record(path_label,node["path"]+"::"+node["label"],node)
+            cache=(self.nodes,len(self.nodes),exact,bsl,qualified,path_label)
+            self._exact_cache=cache
+        _,_,exact,bsl,qualified,path_label=cache
+        hits=exact.get(query) or bsl.get(query.casefold())
+        if not hits and "::" not in query and "." in query:
+            hits=qualified.get(query)
+        if not hits and "::" in query:
+            hits=path_label.get(query)
+        return list(hits or ())
 
     def find(self, query: str, kinds: tuple[str, ...] = SEARCH_KINDS, limit: int = 15) -> list[dict[str, Any]]:
         q = query.strip().lower()
@@ -305,6 +338,9 @@ def _impact_scope(g: Graph):
 def tool_impact(g: Graph, a: dict) -> str:
     original = g
     g = _impact_scope(g)
+    if a.get("mode") == "witnesses":
+        from .impact_witnesses import report
+        return report(g,a)
     n = g.one(str(a.get("query", "")), ("file",))
     if not n:
         return "файл не найден"

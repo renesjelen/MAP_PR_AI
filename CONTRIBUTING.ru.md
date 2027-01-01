@@ -1,4 +1,4 @@
-> RC7 Public Preview: for the current source distribution, evidence boundary and limits, see [release notes](docs/releases/1.0.0-rc7.en.md). Earlier release-specific observations below remain historical.
+> RC8 Public Preview: for the current source distribution, evidence boundary and limits, see [release notes](docs/releases/1.0.0-rc8.en.md). Earlier release-specific observations below remain historical.
 
 # Участие в разработке MAP_PR_AI
 

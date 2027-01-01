@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from pathlib import Path
 from copy import deepcopy
 import json
+import os
 import pytest
 import tiktoken
 
@@ -16,7 +17,7 @@ from projectmap.task_tools import digest
 @pytest.fixture
 def enc(monkeypatch):
     folder=Path(__file__).resolve().parents[1]/'assets/tokenizer'
-    monkeypatch.setenv('TIKTOKEN_CACHE_DIR',str(folder))
+    monkeypatch.setenv('TIKTOKEN_CACHE_DIR',os.environ.get('TIKTOKEN_CACHE_DIR') or str(folder))
     return tiktoken.get_encoding('o200k_base')
 
 
@@ -173,13 +174,12 @@ def test_profile_fences_and_mcp(tmp_path,monkeypatch,enc):
     api=configure(root,None)
     api=configure(root,None)
     assert len([s for s in api.tool_schemas() if s['name']=='verify_task'])==1
-    monkeypatch.setattr('projectmap.descriptions.local',provider(['qwen-27b'],['1','2','1','2']))
+    monkeypatch.setattr('projectmap.descriptions.local',lambda *_:pytest.fail('Scoped model call must be blocked before inference'))
+    def check(profile):
+        return api.handle({'jsonrpc':'2.0','id':1,'method':'tools/call',
+                           'params':{'name':'verify_task','arguments':{'query':'calculate','profile':profile}}},g)['result']
     for name in ('active','legacy'):
-        params={'query':'calculate'}
-        if name=='legacy':params['profile']='legacy'
-        r=json.loads(api.HANDLERS['verify_task'](g,params))
-        assert r['path']==name+'.py' and r['profile']==name
-        assert r['line']==2 and r['status']=='supported'
+        result=check(name)
+        assert result['isError'] and 'legacy.py' not in json.dumps(result)
     (root/'active.py').write_text('changed')
-    with pytest.raises(ValueError):
-        api.HANDLERS['verify_task'](g,{'query':'calculate'})
+    assert check('active')['isError']

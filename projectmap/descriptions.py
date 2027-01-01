@@ -68,23 +68,45 @@ def inputs(g, nodes):
 
 
 def save(path, data):
-    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf8", delete=False) as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    Path(f.name).replace(path)
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf8", delete=False) as f:
+            temporary = Path(f.name)
+            json.dump(data, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def generate(g, model, paths, request=local, infer=complete, *, filename="descriptions.json",
-             entries=inputs, validator=None, retry="Опиши только основной результат функции."):
+             entries=inputs, validator=None, retry="Опиши только основной результат функции.", guard=None, progress=None, preserve_revision=False, max_items=None, priority=None):
     validator = validator or valid
+    if guard:
+        guard()
     meta = next((m for m in request("api/v1/models")["models"] if any(x["id"] == model for x in m["loaded_instances"])), None)
     if not meta:
         raise ValueError("Модель описаний не загружена в LM Studio")
     revision = digest(json.dumps([model, meta["size_bytes"], meta.get("quantization")], sort_keys=True))
     path = cache_path(g.root, filename)
-    old = read_cache(g.root, filename)
+    if preserve_revision and path.is_file():
+        try:
+            old = json.loads(path.read_text(encoding="utf8"))
+            if (not isinstance(old, dict) or not isinstance(old.get("items"), dict)
+                    or not isinstance(old.get("revision"), str) or not isinstance(old.get("model"), str)):
+                raise ValueError("Invalid cache schema")
+        except (OSError,ValueError,TypeError):
+            raise ValueError("Existing cache is unreadable; preserve it and repair explicitly") from None
+    else:
+        old = read_cache(g.root, filename)
     if old.get("revision") != revision or old.get("model") != model:
+        if preserve_revision and old["items"]:
+            raise ValueError("Existing cache uses another model revision; explicit regeneration required")
         old = {"items": {}}
-    nodes = [n for n in g.nodes.values() if n["kind"] == "symbol" and n["path"] in paths and n.get("span")]
+    selected = set(paths)
+    nodes = [n for n in g.nodes.values() if n["kind"] == "symbol" and n["path"] in selected and n.get("span")]
     data = {"model": model, "revision": revision, "items": {}}
     pending = []
     eligible = 0
@@ -96,6 +118,14 @@ def generate(g, model, paths, request=local, infer=complete, *, filename="descri
         else:
             pending.append((key, fingerprint, prompt))
 
+    if priority is not None:
+        pending.sort(key=lambda item: priority(g.nodes[item[0]]))
+    missing = len(pending)
+    if max_items is not None:
+        if type(max_items) is not int or max_items < 0:
+            raise ValueError("Invalid enrichment budget")
+        pending = pending[:max_items]
+
     def describe(item):
         key, fingerprint, prompt = item
         text = " ".join(infer(model, prompt).split())
@@ -103,14 +133,46 @@ def generate(g, model, paths, request=local, infer=complete, *, filename="descri
             text = " ".join(infer(model, retry + "\n" + prompt).split())
         return key, fingerprint, text
 
+    def checkpoint():
+        if guard:
+            guard()
+        save(path, data)
+
+    if progress:
+        progress(filename, len(data["items"]), eligible, 0, len(pending))
     with ThreadPoolExecutor(max_workers=4) as pool:
         for start in range(0, len(pending), 8):
-            for key, fingerprint, text in pool.map(describe, pending[start:start+8]):
-                if validator(text):
-                    data["items"][key] = {"hash": fingerprint, "text": text}
-            save(path, data)
-    if not pending and (data != old or not path.exists()):
-        save(path, data)
+            if guard:
+                guard()
+            prior = len(data["items"])
+            failure = None
+            try:
+                # Submitted together, collected in deterministic order.
+                # A single failed request does not discard other completed
+                # responses in this bounded batch.
+                futures = [pool.submit(describe, item) for item in pending[start:start+8]]
+                for future in futures:
+                    try:
+                        key, fingerprint, text = future.result()
+                    except Exception as exc:
+                        if failure is None:
+                            failure = exc
+                        continue
+                    if validator(text):
+                        data["items"][key] = {"hash": fingerprint, "text": text}
+            except BaseException:
+                if len(data["items"]) > prior:
+                    checkpoint()
+                raise
+            if failure is not None:
+                if len(data["items"]) > prior:
+                    checkpoint()
+                raise failure
+            checkpoint()
+            if progress:
+                progress(filename, len(data["items"]), eligible, min(start+8,len(pending)), len(pending))
+    if not missing and (data != old or not path.exists()):
+        checkpoint()
     return len(data["items"]), eligible, len(pending)
 
 

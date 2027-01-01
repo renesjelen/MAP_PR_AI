@@ -62,6 +62,15 @@ def build_parser() -> argparse.ArgumentParser:
     scaffold.add_argument("--output", default="", help="файл карты; по умолчанию первый из `map.files` конфига или docs/PROJECT-MAP.md")
     scaffold.add_argument("--check", action="store_true", help="ничего не писать; код выхода 1, если документ отстаёт от графа")
     scaffold.add_argument("--runtime-evidence", action="store_true", help="Read-only live runtime evidence projection (JSON); does not update the canonical map")
+    status = sub.add_parser("enrichment-status", help="Read-only annotation/cache progress; no model requests")
+    location = status.add_mutually_exclusive_group()
+    location.add_argument("--root", default="")
+    location.add_argument("--workspace", default="", help="Inspect Git repositories in immediate subdirectories")
+    status.add_argument("--exact", action="store_true", help="Validate saved source and prompt fingerprints; no model requests")
+    resume = sub.add_parser("enrich", help="Resume missing model annotations on a verified graph without rebuilding it")
+    resume.add_argument("--root", required=True)
+    resume.add_argument("--max-items", type=int, help="Maximum newly requested symbol descriptions across all stages (retries may add requests)")
+    resume.add_argument("--order", choices=("core-first","graph"), default="core-first", help="Path-based priority only; no graph exclusions")
     coverage_import = sub.add_parser("coverage-import", help="Explicitly import a digest-pinned normalized test-run artifact")
     _common(coverage_import)
     coverage_import.add_argument("--artifact", required=True)
@@ -434,6 +443,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "version":
         print(f"projectmap {__version__}")
         return 0
+    if args.command in ("enrichment-status","enrich"):
+        from .enrichment import command
+        return command(args)
     if args.command in ("index", "graph"):
         return run_index(args, atlas=args.command == "graph")
     if args.command == "chat":

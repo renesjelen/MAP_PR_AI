@@ -33,6 +33,33 @@ def legacy(root,*,profile=False,hidden_note=True):
         put(root,'.projectmap/release.json',json.dumps(model))
     return root
 
+def pinned_active_notes(root):
+    # Scoped free prose is private. Only explicit pinned source excerpts
+    # appear in the public map; include proof for the complete active example.
+    notes='docs/active-notes.md';claims='docs/active-proofs.json'
+    values=[('modules',LEFT,LEFT_NOTE),('subsystems','src','Active source subsystem'),
+            ('subsystems','docs','Pinned annotation input subsystem')]
+    put(root,notes,'\n'.join(v[2] for v in values)+'\n')
+    import hashlib
+    records=[dict(section=section,key=key,source=notes,line=i+1,text_sha256=hashlib.sha256(text.encode()).hexdigest())
+             for i,(section,key,text) in enumerate(values)]
+    put(root,claims,json.dumps(dict(schema=1,records=records)))
+    path=root/'.projectmap/release.json';model=json.loads(path.read_text('utf8'))
+    active=model['profiles']['left'];active['pins'].update({x:sha(root/x) for x in (notes,claims)})
+    active['annotation_sources']=[claims];put(root,'.projectmap/release.json',json.dumps(model))
+    return root
+
+
+def test_inactive_legacy_note_cannot_be_adopted_as_current(tmp_path):
+    p=legacy(tmp_path,profile=True)
+    with pytest.raises(ValueError,match='scope is not proved'):
+        prepare_legacy_adoption(p)
+    assert not (p/ADOPTION).exists()
+    assert update(p)==0
+    assert RIGHT_NOTE in json.dumps(load(p/LEDGER))
+    assert RIGHT_NOTE not in (p/GRAPH).read_text('utf8')
+
+
 def actual_mcp(root,requests):
     packets=[dict(id=i+1,jsonrpc='2.0',method='tools/call',params=dict(name=name,arguments=args))
              for i,(name,args) in enumerate(requests)]
@@ -42,7 +69,7 @@ def actual_mcp(root,requests):
     return [json.loads(line)['result'] for line in p.stdout.splitlines() if line.strip()]
 
 def test_active_profile_switch_even_if_release_ignored_invalidates_declaration(tmp_path):
-    p=legacy(tmp_path,profile=True)
+    p=legacy(tmp_path,profile=True,hidden_note=False)
     prepare_legacy_adoption(p)
     model=p/'.projectmap/release.json'
     obj=json.loads(model.read_text('utf8'));obj['active']='right';model.write_text(json.dumps(obj),'utf8')
@@ -89,10 +116,10 @@ def test_public_mcp_coverage_cannot_infer_inactive_note(tmp_path):
     both=legacy(tmp_path/'both',profile=True)
     left=legacy(tmp_path/'left',profile=True,hidden_note=False)
     for p in (both,left):
-        prepare_legacy_adoption(p);assert update(p)==0
+        pinned_active_notes(p);assert update(p)==0
     assert (both/MD).read_text('utf8')==(left/MD).read_text('utf8')
     assert load(both/LEDGER)!=load(left/LEDGER)
-    assert verify(both)['unfinished']!=verify(left)['unfinished'] # local owner-only coverage
+    assert verify(both)['unfinished']==verify(left)['unfinished'] # active-only totals
     req=[('verify_map',{}),('quality',{'profile':'left'}),('project_knowledge',{'mode':'annotations'})]
     a=actual_mcp(both,req);b=actual_mcp(left,req)
     assert all(not x['isError'] for x in a+b)
@@ -105,7 +132,7 @@ def test_public_mcp_coverage_cannot_infer_inactive_note(tmp_path):
 
 def test_public_verify_does_not_echo_inactive_source_delta(tmp_path):
     p=legacy(tmp_path,profile=True)
-    prepare_legacy_adoption(p);assert update(p)==0
+    pinned_active_notes(p);assert update(p)==0
     put(p,RIGHT,'def calculate(x): return 901\n')
     results=actual_mcp(p,[('verify_map',{}),('quality',{'profile':'left'})])
     for result in results:

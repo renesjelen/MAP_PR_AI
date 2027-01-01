@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "records": [
+    {
+      "section": "modules",
+      "key": "src/api.py",
+      "source": "docs/current-annotation-notes.md",
+      "line": 1,
+      "text_sha256": "3652e7f47f62fc3580fb5c1b0ea56ab3f902c1c555e1e0c20cdb743cc12b0662"
+    },
+    {
+      "section": "modules",
+      "key": "src/page.js",
+      "source": "docs/current-annotation-notes.md",
+      "line": 2,
+      "text_sha256": "25802e596dde12a4691d2e31a50223a77a8821c4fec4ea24bfe2d6c58c9d8eb9"
+    },
+    {
+      "section": "routes",
+      "key": "GET /items",
+      "source": "docs/current-annotation-notes.md",
+      "line": 3,
+      "text_sha256": "7f87de9566ab754fd4046f3b303cf8828828bc5465a779b831e84f3f39977a57"
+    },
+    {
+      "section": "subsystems",
+      "key": "docs",
+      "source": "docs/current-annotation-notes.md",
+      "line": 4,
+      "text_sha256": "064ca7f12128c8c47ab14fb63527b04baa0f918af29882bb0177fdf94cc059d1"
+    },
+    {
+      "section": "subsystems",
+      "key": "src",
+      "source": "docs/current-annotation-notes.md",
+      "line": 5,
+      "text_sha256": "0cc63c6ee9c946b2dd9e433876ef7901059ae6d09c6c9bc064eb5adadc8b6ddd"
+    }
+  ]
+}

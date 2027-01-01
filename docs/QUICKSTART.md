@@ -1,4 +1,4 @@
-# Quick start — 1.0.0-rc7
+# Quick start — 1.0.0-rc8
 
 Source distribution; Python 3.10+. Start on a disposable project copy, with models disabled. Parser acquisition may need network access.
 
@@ -20,7 +20,7 @@ Build a local wheel and generate the configuration for your client.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip wheel --no-deps . -w dist
-$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc7-py3-none-any.whl).Path
+$wheel = (Resolve-Path .\dist\projectmap-1.0.0rc8-py3-none-any.whl).Path
 .\.venv\Scripts\python.exe map.py mcp-config --root $root --no-models --uvx-from $wheel
 ```
 
@@ -34,4 +34,24 @@ The generated configuration uses uvx and that exact local wheel; install uv sepa
 4. Explicitly run trusted commands through run-check; inspect rerun-plan and actual results.
 5. Save checkpoint-task; inspect handoff-bundle and validate with --strict. A checkpoint is not a successful test or independent attestation.
 
-[RC7 release notes](releases/1.0.0-rc7.en.md).
+[RC8 release notes](releases/1.0.0-rc8.en.md).
+
+## Local model enrichment and interruption recovery
+
+Inspect existing cache progress without loading LM Studio, Ollama or rewriting maps:
+
+```powershell
+python map.py enrichment-status --workspace "D:\projects"
+python map.py enrichment-status --root $root --exact
+```
+
+The quick report counts matching symbol IDs and validates cache shape; `--exact` checks saved source and prompt fingerprints against the graph. A legacy graph does not establish a fresh RC8 source inventory. A cached model revision is not revalidated offline. The neighbors layer counts only functions with eligible call neighbors.
+
+For an old or unverified graph, first run `python map.py update --root $root --no-models`. This upgrades the structural map once; original summary caches are retained and only matching fingerprints are reused. After starting the explicitly configured local model in LM Studio, use:
+
+```powershell
+python map.py enrich --root $root
+```
+
+This command resumes missing or changed summaries on a verified graph, with progress and durable bounded checkpoints. It does not rebuild the graph or invoke the model autonomously in the background. A changed model revision, damaged cache, incomplete primary update, or active release scope blocks resume. A nonzero exit indicates interrupted, incomplete or blocked enrichment. Use the status command to inspect progress before continuing.
+Use `enrich --root $root --max-items 200` for a bounded run: at most 200 newly selected symbols across the configured layers, with up to one retry per symbol, then an explicit partial result if more remain. By default implementation paths are considered before tests, generated files and vendor code, using a path heuristic only. `--order graph` retains graph order. No structural nodes or already valid cached descriptions are dropped by this ordering.

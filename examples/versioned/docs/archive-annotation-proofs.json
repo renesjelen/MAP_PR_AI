@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "records": [
+    {
+      "section": "modules",
+      "key": "old/page.js",
+      "source": "docs/archive-annotation-notes.md",
+      "line": 1,
+      "text_sha256": "27fb38b21fd9a52d5bb149c754323473e51af9b146968b1881cf01d9ab783423"
+    },
+    {
+      "section": "subsystems",
+      "key": "docs",
+      "source": "docs/archive-annotation-notes.md",
+      "line": 2,
+      "text_sha256": "064ca7f12128c8c47ab14fb63527b04baa0f918af29882bb0177fdf94cc059d1"
+    },
+    {
+      "section": "subsystems",
+      "key": "old",
+      "source": "docs/archive-annotation-notes.md",
+      "line": 3,
+      "text_sha256": "d650a0945336c8245da8604a4d05c3cd4060936f682477115f7a21ebf3835ec9"
+    }
+  ]
+}

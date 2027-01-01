@@ -16,7 +16,10 @@
         "tiny/server.js": "61a0c30fcca2963d0e0061417a4e487b5a54e8aa8c66606cfb64d3b132537dfc",
         "warehouse/Cargo.toml": "0bc0a1f8816875045fc7fdfb104e04a14a9361ef53f2eb530bf89143b9412399",
         "warehouse/src/inventory.rs": "a6fe5df8565526e1ba14c6ec9c81e4d07df359b97a3f6a58a8fc536c42adf418",
-        "warehouse/src/main.rs": "7bca5161fc071596396eee9cfcc8cbe13a5101fc3aba6b872f6666aafb93a355"
+        "warehouse/src/main.rs": "7bca5161fc071596396eee9cfcc8cbe13a5101fc3aba6b872f6666aafb93a355",
+        ".projectmap/adapters.json": "bba6790cfc1eeda23a9c1e89ad70f28194fe72e314ba465bcf9c1bcd0070b740",
+        "docs/demo-annotation-notes.md": "475fbc26ac02659174388ee9560221fe25fe7ea1bc9bf89a0a9adb5c9afb0af2",
+        "docs/demo-annotation-proofs.json": "a8190ead0c35fec80a348833f71cab31e6bad9326c3cf97aae959eb6786e1595"
       },
       "journeys": {
         "CART-1": {
@@ -45,7 +48,10 @@
             "error": "TypeError при несовместимых типах"
           }
         }
-      }
+      },
+      "annotation_sources": [
+        "docs/demo-annotation-proofs.json"
+      ]
     }
   }
 }

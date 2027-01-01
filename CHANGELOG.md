@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc8 — Source preview (2027-01-01)
+
+Resumable model annotations with bounded batches and offline inventory; exact symbol lookup index; bounded reverse dependency witnesses; historical attributed test rerun hints. Repair source-only CI setup and scoped example annotations. See [RC8 evidence and limitations](docs/releases/1.0.0-rc8.en.md).
+
 ## 1.0.0-rc7 — Main source preview (2027-01-01)
 
 Continuation and navigation improvements from RC6: budgeted exact-name variants, Git line attribution candidates, registered check-history comparisons, experiment pair reports and advisory TypeScript SCIP references. Preserve independent evidence boundaries; reject orphaned receipts, empty spans and malformed comparisons. See [RC7 notes](docs/releases/1.0.0-rc7.en.md).

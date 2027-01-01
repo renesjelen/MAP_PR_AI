@@ -148,7 +148,7 @@ def selection(profile, reasons, reached, seeds, available):
 
 def baseline(g, cfg):
     source = g.data.get('source', {})
-    legacy=source.get('version') in ('0.11.0','0.12.0','0.13.0','0.14.0','0.14.1','0.15.0','0.16.0','0.17.0','0.17.1','0.18.0','0.19.0','0.20.0a1','0.20.0a2','0.20.0a3','0.20.0a4','0.20.0a5','0.20.0a6','0.20.0a7','0.20.0a8','0.20.0a9','1.0.0rc1')
+    legacy=source.get('version') in ('0.11.0','0.12.0','0.13.0','0.14.0','0.14.1','0.15.0','0.16.0','0.17.0','0.17.1','0.18.0','0.19.0','0.20.0a1','0.20.0a2','0.20.0a3','0.20.0a4','0.20.0a5','0.20.0a6','0.20.0a7','0.20.0a8','0.20.0a9','1.0.0rc1','1.0.0rc2','1.0.0rc3','1.0.0rc4','1.0.0rc5','1.0.0rc6','1.0.0rc7')
     require(legacy or source.get('version') == __version__, 'Требуется исходная карта этой версии до правок.')
     require(source.get('metadata') == metadata(g.root),
             'Изменились настройки, адаптеры или release.json. Восстановите базовый профиль для сравнения.')
@@ -169,7 +169,7 @@ def baseline(g, cfg):
 
 
 def regression_plan(g, args):
-    require(not set(args) - {'queries', 'profile', 'depth', 'compact'}, 'Допустимы queries, profile, depth, compact')
+    require(not set(args) - {'queries', 'profile', 'depth', 'compact', 'runtime_evidence'}, 'Допустимы queries, profile, depth, compact')
     depth = args.get('depth', 4)
     require(type(depth) is int and 0 <= depth <= 20, 'Глубина от 0 до 20')
     cfg = load_config(g.root)
@@ -267,6 +267,11 @@ def regression_plan(g, args):
                   journeys=journeys, tests=tests, checks=checks, missing_tests=missing,
                   without_test_witness=gaps, warnings=warnings,
                   review_required=bool(warnings), granularity='file')
+    if args.get('runtime_evidence'):
+        from .coverage_ledger import rerun_suggestions
+        # The projection filters current visibility and source attribution.
+        # Historic observation priority does not alter required checks or PASS.
+        result['observed_reruns']=rerun_suggestions(g,seeds)
     if args.get('compact'):
         # Keep every selected ID, file and warning. Exclude verbose chains and contract text.
         result.update(compact=True, impacted_counts={k:len(v) for k,v in witnesses.items()},

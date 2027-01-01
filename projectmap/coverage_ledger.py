@@ -273,3 +273,47 @@ def project(g, targets=None):
 
 def render_projection(g, targets=None):
     return json.dumps(project(g,targets),ensure_ascii=False,sort_keys=True)
+
+
+def rerun_suggestions(g, targets, *, limit=200):
+    """Prior attributed execution is useful for ranking reruns, never skipping.
+
+    Source lines refer to the captured snapshot. Whole-workspace freshness
+    remains the existing ledger boundary, so historic PASS is not current.
+    """
+    base=dict(status='UNKNOWN',advisory=True,can_skip_tests=False,tests_executed=False,
+              business_rule_verified=False,total=0,truncated=False,items=[])
+    if not targets:return base
+    try:
+        if not ledger_path(g.root).is_dir():return base
+        result=project(g,set(targets))
+        by_node={}
+        for row in result['runtime_observations']:
+            node=row.get('nodeid')
+            if not node or row.get('phase') not in PHASES:
+                continue
+            key=(datetime.fromisoformat(row['captured_at']),row['run_id'],row['artifact_sha256'])
+            group=by_node.get(node)
+            if group is None or key>group['key']:
+                group={'key':key,'row':row,'lines':{}}
+                by_node[node]=group
+            if key==group['key']:
+                group['lines'].setdefault(row['source_path'],set()).add(row['line'])
+        candidates=[]
+        for node,group in by_node.items():
+            row=group['row']
+            evidence=[dict(path=p,historical_lines=sorted(lines)[:12],line_count=len(lines))
+                      for p,lines in sorted(group['lines'].items())]
+            candidates.append(dict(nodeid=node,reason='attributed_prior_execution',run_again=True,
+                                   recorded_outcome=row['recorded_test_outcome'],
+                                   current_outcome=row['current_test_outcome'],
+                                   source_relation=row['source_relation'],run_id=row['run_id'],
+                                   captured_at=row['captured_at'],artifact_sha256=row['artifact_sha256'],
+                                   origin_source_digest=row['source_digest'],evidence=evidence[:20],
+                                   evidence_paths=len(evidence)))
+        candidates.sort(key=lambda r:(r['recorded_outcome'] not in ('FAIL','ERROR'),r['nodeid']))
+        base.update(status='SUGGESTED' if candidates else 'UNKNOWN',total=len(candidates),
+                    truncated=len(candidates)>limit,items=candidates[:limit])
+        return base
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        return base

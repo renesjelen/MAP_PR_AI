@@ -46,8 +46,21 @@ def test_independent_agents(tmp_path,monkeypatch):
     append(path,'assistant','intermediate','commentary')
     append(path,'developer','secret')
     append(create(sessions,tmp_path)[1],'user','unrelated')
+    from projectmap.launcher import PORTABLE
+    config_args=[]
+    if not PORTABLE:
+        # Source-only CI exercises the installed launcher with the actual wheel
+        # of this version, never a fake PyPI fallback or a missing artifact.
+        wheel=os.environ.get('PROJECTMAP_TEST_WHEEL')
+        if not wheel:
+            folder=tmp_path/'wheel';folder.mkdir()
+            built=subprocess.run([sys.executable,'-m','pip','wheel','--no-deps','--no-build-isolation',str(BASE),'-w',str(folder)],
+                                 capture_output=True,text=True,encoding='utf8',timeout=120)
+            assert built.returncode==0,built.stderr
+            wheel=str(next(folder.glob('projectmap-*.whl')))
+        config_args=['--uvx-from',wheel]
     for _ in range(2):
-        run(root,'setup','--install-mcp','--agent-guide','--codex')
+        run(root,'setup','--install-mcp','--agent-guide','--codex',*config_args)
     assert (root/'AGENTS.md').read_text(encoding='utf8').count('<!-- MAP_PR_AI -->')==1
     assert '--codex' in tomli.loads((root/'.codex/config.toml').read_text(encoding='utf8'))['mcp_servers']['map_pr_ai']['args']
     append(path,'assistant','decision','final_answer')

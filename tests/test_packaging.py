@@ -155,19 +155,29 @@ def _call(server, name, **arguments):
 
 
 def test_mcp_protocol_lists_tools_and_answers_ping(server):
-    init = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, server)
-    assert init["result"]["serverInfo"]["name"] == "projectmap"
-    names = {t["name"] for t in mcp_server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, server)["result"]["tools"]}
-    baseline = {"search", "symbol", "file", "callers", "callees", "neighbors", "impact", "stats", "coverage",
-                "context_many", "get_symbol_source", "trace_flow", "detect_changes", "task_context"}
-    # Preserve the exact old core catalog and explicitly allow the new
-    # evidence-first navigation tool. Do not mask an accidental removal/addition.
-    assert names == baseline | {"explore"}
-    assert mcp_server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}, server) is None
-    assert mcp_server.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}, server)["error"]["code"] == -32601
-    bad = mcp_server.handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}}, server)
-    assert bad["result"]["isError"] is True
-
+    # Core and expanded launcher are separate real processes. Other tests may
+    # configure the expanded server in this pytest process.
+    messages=[
+        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}},
+        {"jsonrpc":"2.0","id":2,"method":"tools/list"},
+        {"jsonrpc":"2.0","method":"notifications/initialized"},
+        {"jsonrpc":"2.0","id":3,"method":"nope"},
+        {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope"}},
+    ]
+    done=subprocess.run([sys.executable,"-m","projectmap","mcp","--root",str(server.root)],
+                        input="".join(json.dumps(m)+"\n" for m in messages),
+                        capture_output=True,text=True,encoding="utf8",
+                        env={**os.environ,"PYTHONPATH":PKG_PARENT,"PYTHONUTF8":"1"},timeout=120)
+    assert done.returncode==0,done.stderr
+    rows={r["id"]:r for r in map(json.loads,done.stdout.splitlines())}
+    assert set(rows)=={1,2,3,4}
+    assert rows[1]["result"]["serverInfo"]["name"]=="projectmap"
+    names={t["name"] for t in rows[2]["result"]["tools"]}
+    baseline={"search","symbol","file","callers","callees","neighbors","impact","stats","coverage",
+              "context_many","get_symbol_source","trace_flow","detect_changes","task_context"}
+    assert names==baseline|{"explore","structured_report"}
+    assert rows[3]["error"]["code"]==-32601
+    assert rows[4]["result"]["isError"] is True
 
 def test_mcp_tools_answer_from_the_graph(server):
     assert "app/util.py" in _call(server, "search", query="util", kind="file")
@@ -183,7 +193,11 @@ def test_mcp_tools_answer_from_the_graph(server):
 
 
 def test_mcp_client_config_points_at_this_python(repo):
-    config = mcp_server.client_config(repo)["mcpServers"]["projectmap"]
+    done=subprocess.run([sys.executable,"-m","projectmap","mcp","--root",str(repo),"--print-config"],
+                        capture_output=True,text=True,encoding="utf8",
+                        env={**os.environ,"PYTHONPATH":PKG_PARENT,"PYTHONUTF8":"1"},timeout=40)
+    assert done.returncode==0,done.stderr
+    config=json.loads(done.stdout)["mcpServers"]["projectmap"]
     assert config["args"][:3] == ["-m", "projectmap", "mcp"] and Path(config["command"]).name.lower().startswith("python")
 
 

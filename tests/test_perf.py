@@ -45,8 +45,8 @@ def test_duplicate_registration(tmp_path):
     assert cached == graph(tmp_path, True)
 
 
-def test_invalid_observation():
-    cache = FactCache(None, {'metadata':{}}, {})
+def test_invalid_observation(tmp_path):
+    cache = FactCache(tmp_path, {'metadata':{}}, {})
     cache.new['x.py'] = [[], '']
     cache.observations['env:x.py'] = [[], [['HOST','',True]]]
     expected = [('PORT','',2)]

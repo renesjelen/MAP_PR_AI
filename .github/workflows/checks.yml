@@ -16,14 +16,30 @@ permissions:
 jobs:
   tests-windows:
     runs-on: windows-latest
+    env:
+      PROJECTMAP_GRAMMARS: ${{ runner.temp }}/projectmap-grammars
+      TIKTOKEN_CACHE_DIR: ${{ runner.temp }}/projectmap-tokenizer
+      PROJECTMAP_NO_MODELS: "1"
+      PROJECTMAP_RERANK: "0"
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
       - name: Install source and tests
-        run: python -m pip install -e ".[tokens,scip]" pytest
-      - name: Prepare grammar cache
-        run: python -c "from pathlib import Path; from projectmap.grammars import ensure; from projectmap.languages import grammar_ids; s=ensure(Path.cwd(), grammar_ids()); print(s)"
+        run: python -m pip install -e ".[tokens,scip]" pytest "setuptools>=77.0.3" wheel
+      - name: Prepare shared grammar cache
+        run: python -c "from pathlib import Path; from projectmap.grammars import ensure; from projectmap.languages import grammar_ids; s=ensure(Path.cwd(), grammar_ids()); print(s); assert not s.failed, s.failed"
+      - name: Prepare and verify tokenizer
+        run: python -c "import tiktoken; from pathlib import Path; from projectmap.budget import counter; tiktoken.get_encoding('o200k_base'); assert counter(Path.cwd())('Hello world')==2"
+      - name: Build exact local wheel for installed-launcher checks
+        shell: pwsh
+        run: |
+          python -m pip wheel --no-deps --no-build-isolation . -w "$env:RUNNER_TEMP/map-wheel"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $wheel = Get-ChildItem "$env:RUNNER_TEMP/map-wheel" -Filter "projectmap-*.whl" | Select-Object -First 1
+          if (-not $wheel) { throw "Wheel not built" }
+          "PROJECTMAP_TEST_WHEEL=$($wheel.FullName)" >> $env:GITHUB_ENV
       - name: Test
         run: python -m pytest -q tests

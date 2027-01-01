@@ -30,9 +30,9 @@ def infer(model, prompt):
     return complete(model, prompt, PROMPT, LIMIT)
 
 
-def build(g, model, paths):
+def build(g, model, paths, **options):
     return generate(g, model, paths, infer=infer, filename=CACHE, entries=entries,
-                    validator=pair_ok, retry="Формат ответа в одну строку: действие | роль в коде.")
+                    **options, validator=pair_ok, retry="Формат ответа в одну строку: действие | роль в коде.")
 
 def fuse(best, indexes, channels):
     """Reward the two strongest reciprocal ranks. Keep the existing top three."""

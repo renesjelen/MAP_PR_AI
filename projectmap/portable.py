@@ -104,7 +104,8 @@ def configure(root,journal):
         ('regression_plan','До update сравнивает файлы с картой и предлагает проверки. '
          'queries дополняют изменения. План не запускает тесты и не отменяет обязательные проверки.',
          {'queries':{'type':'array','items':q,'minItems':1, 'maxItems':32},
-          'compact':{'type':'boolean'}, 'profile':q,'depth':{'type':'integer','minimum':0,'maximum':20}}),
+          'compact':{'type':'boolean'}, 'profile':q,'depth':{'type':'integer','minimum':0,'maximum':20},
+          'runtime_evidence':{'type':'boolean','default':False}}),
         ('release_context','Проверенные файлы и объявленные маршруты сборки.',{'profile':q,'journey':q}),
         ('release_impact','Влияние по графу и тесты маршрутов выбранной сборки.',
          {'query':q, 'profile':q, 'depth':{'type':'integer','minimum':0,'maximum':20}}),

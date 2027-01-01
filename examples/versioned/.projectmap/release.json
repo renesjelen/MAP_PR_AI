@@ -7,7 +7,9 @@
       "pins": {
         "src/api.py": "a8029c5df2c3d2f6e982d49462901e946602f6f443f4468715d8ae5e3d6f3eca",
         "src/page.js": "1a30da454c0f92f85bc5ba192e4af1e7657949c3106f7862dde6c2f8efcc4ded",
-        "src/test_api.py": "a41b3732b1c47d3926b0f7acd7bab18293172aca9cabe639af4c3b5b6c966e3c"
+        "src/test_api.py": "a41b3732b1c47d3926b0f7acd7bab18293172aca9cabe639af4c3b5b6c966e3c",
+        "docs/current-annotation-notes.md": "8a00d3859aaf0e98c1a0d62a3ca187e2333bf33264110f8372397c7a7106561a",
+        "docs/current-annotation-proofs.json": "55aa7ee5ff5fbb792d82a3ec53715f490f3b95133e845740e9a4cb92ddab50cf"
       },
       "journeys": {
         "C01": {
@@ -38,13 +40,21 @@
             "src/test_api.py"
           ]
         }
-      }
+      },
+      "annotation_sources": [
+        "docs/current-annotation-proofs.json"
+      ]
     },
     "archive": {
       "version": "1.0",
       "pins": {
-        "old/page.js": "b0bb3fcc9dd9e77fbd13c3b6c8468e698132e5acf844cb4f6cfc95edf3a12fc6"
-      }
+        "old/page.js": "b0bb3fcc9dd9e77fbd13c3b6c8468e698132e5acf844cb4f6cfc95edf3a12fc6",
+        "docs/archive-annotation-notes.md": "640e527401268d42737278e741f8b3de6b52cee276c4aab23b25c81b96dc96ce",
+        "docs/archive-annotation-proofs.json": "587986bfa6877fc3628e1312879deee356e61de1af6ac0bae63484daf389d2d4"
+      },
+      "annotation_sources": [
+        "docs/archive-annotation-proofs.json"
+      ]
     }
   }
 }

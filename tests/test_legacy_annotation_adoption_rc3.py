@@ -110,10 +110,10 @@ def test_local_completion_does_not_export_inactive_notes(tmp_path):
     p=shutil.copytree(TOOL/'examples/versioned',tmp_path/'versioned')
     assert update(p)==0
     status=verify(p,complete=True)
-    assert status['ok'] and status['unfinished']==0 and status['public_unfinished']>0
+    assert status['ok'] and status['unfinished']==0 and status['public_unfinished']==0
     rows=load(p/LEDGER)
     hidden=next(r for r in rows if r['section']=='modules' and r['key']=='old/page.js')
-    assert hidden['status']=='bound' and hidden['provenance']=='pinned_legacy_adoption'
+    assert hidden['status']=='unresolved' and hidden['provenance']=='unverified' and not hidden['anchor']['proven']
     for f in (MD,GRAPH,'.projectmap/out/map.html','.projectmap/out/knowledge-atlas.md'):
         assert hidden['text'] not in (p/f).read_text('utf8')
     assert hidden['text'] not in json.dumps(ask(p),ensure_ascii=False)
@@ -133,5 +133,12 @@ def test_profile_rejection_preserves_committed_outputs(tmp_path):
     value['profiles']['current']['journeys']['C01']['steps']=['old/page.js::openList']
     model.write_text(json.dumps(value),'utf8')
     assert update(p)!=0
-    assert {f:sha(p/f) for f in files}==before and not (p/PRIMARY_PENDING).exists()
-    assert 'old/page.js::openList' in str(verify(p)['errors'])
+    # A changed invalid authority cannot keep the prior public generation
+    # active; preserve its exact bytes in private quarantine instead.
+    from projectmap.primary_update import QUARANTINE
+    public=[f for f in files if f!=LEDGER]
+    assert all(not (p/f).exists() for f in public)
+    saved={sha(f) for f in (p/QUARANTINE).rglob('*.bin')}
+    assert {before[f] for f in public}<=saved
+    assert sha(p/LEDGER)==before[LEDGER] and not (p/PRIMARY_PENDING).exists()
+    assert not verify(p)['ok']

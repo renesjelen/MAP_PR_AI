@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import json
 import runpy
 import shutil
@@ -36,7 +37,7 @@ def put(root,name,value):
 
 @pytest.fixture
 def catalog(tmp_path,monkeypatch):
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(TOOL/'assets/grammars'))
+    monkeypatch.setenv('PROJECTMAP_GRAMMARS',os.environ.get('PROJECTMAP_GRAMMARS') or str(TOOL/'assets/grammars'))
     r=tmp_path/'catalog'
     shutil.copytree(TOOL/'examples/polyglot',r)
     assert update(r)==0
@@ -147,6 +148,17 @@ def test_outdated_rules_and_parse_error(catalog):
     put(g.root,'.projectmap/adapters.json',dict(schema=1,routes=[]))
     assert not json.loads(quality(g,{}))['fresh']
     put(g.root,'broken.bsl','Функция НеОкончена()')
+    assert update(g.root)!=0  # changed pinned binding must fail closed
+    from projectmap.freshness import sha
+    model=json.loads((g.root/'.projectmap/release.json').read_text('utf8'))
+    active=model['profiles']['demo']
+    active['pins']['.projectmap/adapters.json']=sha(g.root/'.projectmap/adapters.json')
+    active['pins']['broken.bsl']=sha(g.root/'broken.bsl')
+    # The intentionally removed route cannot retain a scoped annotation proof.
+    rel=active['annotation_sources'][0];claims=json.loads((g.root/rel).read_text('utf8'))
+    claims['records']=[row for row in claims['records'] if not (row['section']=='routes' and row['key']=='GET /news')]
+    put(g.root,rel,claims);active['pins'][rel]=sha(g.root/rel)
+    put(g.root,'.projectmap/release.json',model)
     assert update(g.root)==0
     g.reload()
     q=json.loads(quality(g,{}))
@@ -288,7 +300,7 @@ def test_stdio_queries_and_isolation(catalog):
 
 
 def test_local_owner_and_library_method(tmp_path,monkeypatch):
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(TOOL/'assets/grammars'))
+    monkeypatch.setenv('PROJECTMAP_GRAMMARS',os.environ.get('PROJECTMAP_GRAMMARS') or str(TOOL/'assets/grammars'))
     put(tmp_path,'A.cs','class A { void M() { Act(); } void Act() {} } class B { void Act() {} }')
     put(tmp_path,'x.py','def read_text(): pass\ndef read(p): return p.read_text()')
     data=build_graph(tmp_path)
@@ -297,7 +309,7 @@ def test_local_owner_and_library_method(tmp_path,monkeypatch):
 
 
 def test_overload_edges_are_not_merged(tmp_path,monkeypatch):
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(TOOL/'assets/grammars'))
+    monkeypatch.setenv('PROJECTMAP_GRAMMARS',os.environ.get('PROJECTMAP_GRAMMARS') or str(TOOL/'assets/grammars'))
     put(tmp_path,'x.cpp','void a(){} void b(){} void f(int n){ a(); } void f(double n){ b(); }')
     data=build_graph(tmp_path)
     calls={(e['from'],e['to']) for e in data['edges'] if e['rel']=='calls'}

@@ -1,5 +1,6 @@
 """Regression planning works before update and never overrides a release check."""
 from copy import deepcopy
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -83,10 +84,12 @@ def test_planning_and_actual_changes_are_additive(tmp_path):
     put(tmp_path, 'ignore/x.py','')
     put(tmp_path, '.env','ignored')
     r = plan(g, queries=['parse'])
-    assert r['seeds']==['engine.py','other.py'] and r['outside_profile']==['archive/engine.py']
+    assert r['seeds']==['engine.py','other.py'] and r['outside_profile']==[]
+    assert 'archive/engine.py' not in json.dumps(r)
     assert r['journeys']['D']['required'] and r['journeys']['D']['reason']=='symbol'
     assert 'archive/engine.py' not in r['impact']['baseline']
-    assert plan(g, profile='old')['seeds']==['archive/engine.py']
+    with pytest.raises(ValueError):
+        plan(g,profile='old')
     with pytest.raises(ValueError):
         plan(g, profile='missing')
     with pytest.raises(ValueError):
@@ -221,13 +224,13 @@ def test_strong_and_inferred_file_witnesses_are_separate(tmp_path):
     put(tmp_path,'engine.py','def parse(x):return x+2\ndef close(): return 42\n')
     put(tmp_path,'untracked.rs','pub fn entry() -> u8 { 2 }\n')
     r=plan(g)
-    assert r['outside_profile']==['untracked.rs'] and r['seeds']==['engine.py']
-    assert 'outside_profile' in r['warnings'] and 'untracked.rs' not in r['impact']['working']
+    assert r['outside_profile']==[] and r['seeds']==['engine.py']
+    assert 'outside_profile' not in r['warnings'] and 'untracked.rs' not in json.dumps(r)
     assert 'engine.py::parse' in r['journeys']['A']['symbols']
 
 
 def test_cargo_integration_tests_use_their_own_library(tmp_path, monkeypatch):
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(Path(__file__).resolve().parents[1]/'assets/grammars'))
+    monkeypatch.setenv('PROJECTMAP_GRAMMARS',os.environ.get('PROJECTMAP_GRAMMARS') or str(Path(__file__).resolve().parents[1]/'assets/grammars'))
     put(tmp_path,'.projectmap/config.yaml','title: Rust\nignore: ["docs/**", ".projectmap/**"]\n')
     for base in ['a','b','broken','off']:
         manifest='[package]\nname="sample-lib"\n'
@@ -275,3 +278,20 @@ def test_cli_and_mcp(tmp_path,monkeypatch):
     for args in [dict(depth=True),dict(queries=[]),dict(depth=21)]:
         msg['params']['arguments']=args
         assert server.handle(msg,g)['error']['code']==-32602
+
+
+def test_rc7_verified_baseline_remains_advisory_after_upgrade(tmp_path):
+    g=project(tmp_path,False)
+    graph=json.loads(g.path.read_text('utf8'))
+    graph['source']['version']='1.0.0rc7'
+    g.path.write_text(json.dumps(graph,ensure_ascii=False),'utf8')
+    path=tmp_path/RECEIPT
+    saved=json.loads(path.read_text('utf8'));saved['version']='1.0.0rc7'
+    saved['artifacts']['.projectmap/out/graph.json']=sha(g.path)
+    path.write_text(json.dumps(saved),'utf8');g.reload()
+    result=plan(g,queries=['engine.py::parse'])
+    assert result['sealed_baseline'] and 'api.py' in result['impact']['baseline']
+    assert not result['can_skip_tests'] and not result['tests_executed']
+    saved['artifacts']['.projectmap/out/graph.json']='0'*64
+    path.write_text(json.dumps(saved),'utf8')
+    with pytest.raises(ValueError):plan(g,queries=['engine.py::parse'])

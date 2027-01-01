@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "records": [
+    {
+      "section": "modules",
+      "key": "CommonModules/Склад/Ext/Module.bsl",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 1,
+      "text_sha256": "43bcff66b351a60910988e960cbd255db11e6250947c3e739aa1d773d9eecc7a"
+    },
+    {
+      "section": "modules",
+      "key": "Documents/Заказ/Ext/ObjectModule.bsl",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 2,
+      "text_sha256": "bf7632f951a9d30f3193395fd04a2e7b51ad90eb9fc06cfced5541b19073c6bc"
+    },
+    {
+      "section": "modules",
+      "key": "billing/Program.cs",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 3,
+      "text_sha256": "a0edb0803bc424c40759c3179f964ca9a11eb066eba494a5eafa521517f8d181"
+    },
+    {
+      "section": "modules",
+      "key": "browser/page.js",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 4,
+      "text_sha256": "b33ce0e50b77cee974f2c69bdb8475dd045182c9136c19721a53672cf65082bf"
+    },
+    {
+      "section": "modules",
+      "key": "demo.py",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 5,
+      "text_sha256": "2e2a6f3421c94449d87b1f27d67d1af96e746a2f8f3cf4c96f755cf71264eca3"
+    },
+    {
+      "section": "modules",
+      "key": "price/price.cpp",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 6,
+      "text_sha256": "0526cf0382fa8a0c98bb59f42c10ab1c099eeeea32e8f335671267640866fdd6"
+    },
+    {
+      "section": "modules",
+      "key": "tiny/server.js",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 7,
+      "text_sha256": "4af4bdb332da59d7009772a63f7b4394eda58a7bce5ea7a9c3fa6f1ce2487a07"
+    },
+    {
+      "section": "modules",
+      "key": "warehouse/src/inventory.rs",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 8,
+      "text_sha256": "b309d1a4827f6f1d9fcc00ada624aecff7e7ae954299e54a917ad123d0cb1cab"
+    },
+    {
+      "section": "modules",
+      "key": "warehouse/src/main.rs",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 9,
+      "text_sha256": "3e6ce558403d3dc549404afc2bdcb5d9ba0708dd2064d2d98da668af880ddbef"
+    },
+    {
+      "section": "routes",
+      "key": "GET /news",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 10,
+      "text_sha256": "43847b56cac4f2e20b8ec0ea2acc1cf1bb578e11d90a7c9b406f985603a6c40f"
+    },
+    {
+      "section": "routes",
+      "key": "GET /order",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 11,
+      "text_sha256": "facaafb41e84c4a5e4acd5bd975db31b96b3047be74957e05162d4a15bed9261"
+    },
+    {
+      "section": "routes",
+      "key": "GET /price",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 12,
+      "text_sha256": "896404092425f9d910f6abdca7279fa82c3be32c5af509bccab0fbb6227ffe22"
+    },
+    {
+      "section": "routes",
+      "key": "GET /stock",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 13,
+      "text_sha256": "8cb48761b3a88235699589640a5ecb61fe58b3fd57762e59c64012424db6e513"
+    },
+    {
+      "section": "subsystems",
+      "key": ".projectmap",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 14,
+      "text_sha256": "c076e7061af55913d492b105edf823d5fbb67e052753cb17691ebba66f07467f"
+    },
+    {
+      "section": "subsystems",
+      "key": "CommonModules",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 15,
+      "text_sha256": "9abee29e53b310d2f2c94bdcaa64bdd78c5ec948f41f83e4c2c1b801b97c67c8"
+    },
+    {
+      "section": "subsystems",
+      "key": "Documents",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 16,
+      "text_sha256": "3a15e9831920b1e965bc1e1883949d717bb6bc3612bc80872daea30ff51f652b"
+    },
+    {
+      "section": "subsystems",
+      "key": "billing",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 17,
+      "text_sha256": "bec051674be90d28b88e9b76b1fbd472f258f011c5da90ba700f214c6f955031"
+    },
+    {
+      "section": "subsystems",
+      "key": "browser",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 18,
+      "text_sha256": "ebfb19fa4c4e93e54c845546773e2a64a0cdec73e5023efbb11cf950ff75d938"
+    },
+    {
+      "section": "subsystems",
+      "key": "docs",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 19,
+      "text_sha256": "064ca7f12128c8c47ab14fb63527b04baa0f918af29882bb0177fdf94cc059d1"
+    },
+    {
+      "section": "subsystems",
+      "key": "price",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 20,
+      "text_sha256": "29d1627c34134b40e53e7e973c054622016cb1d4434e18f6dbebdaaf3fc980d4"
+    },
+    {
+      "section": "subsystems",
+      "key": "tests",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 21,
+      "text_sha256": "303cfc98dac353ecdcd895d01968252d686d52a94e3cc3d4426884175ca94b66"
+    },
+    {
+      "section": "subsystems",
+      "key": "tiny",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 22,
+      "text_sha256": "8fb12ce2f94130794a226dbd1f88dc99285ded5a48fca4325d512c51f8d07a8e"
+    },
+    {
+      "section": "subsystems",
+      "key": "warehouse",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 23,
+      "text_sha256": "e9b3326166b62173677c480208ae50e225ec26fd7efb595d09ea3333eb0800e0"
+    },
+    {
+      "section": "subsystems",
+      "key": "корень",
+      "source": "docs/demo-annotation-notes.md",
+      "line": 24,
+      "text_sha256": "618f2cf095a8b33e053366a8942ecd53ed89bb8a41c402276c13dd5d483f34c1"
+    }
+  ]
+}

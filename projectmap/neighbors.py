@@ -40,8 +40,8 @@ def entries(g, nodes, *, model):
         yield key, digest(fingerprint + enriched), enriched
 
 
-def build(g, model, paths):
-    return generate(g, model, paths, filename=CACHE, entries=partial(entries, model=model))
+def build(g, model, paths, **options):
+    return generate(g, model, paths, filename=CACHE, entries=partial(entries, model=model), **options)
 
 def adjust(best, original, contextual):
     """Keep the leader. Require four-way agreement for a new hit in the tail."""

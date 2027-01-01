@@ -39,18 +39,21 @@ def resolve(g, query):
     q = query.strip().replace("\\", "/")
     if not q:
         raise ValueError("Пустой запрос")
-    hits = [n for n in g.nodes.values() if n["kind"] in ("file", "symbol")
-            and q in (n["label"], _key(n))]
-    if not hits:
-        hits = [n for n in g.nodes.values() if n['kind']=='symbol' and n.get('lang')=='bsl'
-                and q.casefold() in (n['label'].casefold(),_key(n).casefold())]
-    if not hits and '::' not in q and '.' in q:
-        hits = [n for n in g.nodes.values() if n['kind'] == 'symbol'
-                and _key(n).partition('::')[2] == q]
-    if not hits and '::' in q:
-        path, symbol = q.split('::', 1)
-        hits = [n for n in g.nodes.values() if n['kind'] == 'symbol'
-                and n['path'] == path and n['label'] == symbol]
+    if hasattr(g,"exact_matches"):
+        hits=g.exact_matches(q)
+    else:
+        hits = [n for n in g.nodes.values() if n["kind"] in ("file", "symbol")
+                and q in (n["label"], _key(n))]
+        if not hits:
+            hits = [n for n in g.nodes.values() if n['kind']=='symbol' and n.get('lang')=='bsl'
+                    and q.casefold() in (n['label'].casefold(),_key(n).casefold())]
+        if not hits and '::' not in q and '.' in q:
+            hits = [n for n in g.nodes.values() if n['kind'] == 'symbol'
+                    and _key(n).partition('::')[2] == q]
+        if not hits and '::' in q:
+            path, symbol = q.split('::', 1)
+            hits = [n for n in g.nodes.values() if n['kind'] == 'symbol'
+                    and n['path'] == path and n['label'] == symbol]
     if len(hits) == 1:
         return hits[0]
     options = hits or g.find(q, ("file", "symbol"), 6)

@@ -41,7 +41,7 @@ def graph(root):
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS', str(TOOL.parent/'assets/grammars'))
+    monkeypatch.setenv('PROJECTMAP_GRAMMARS',os.environ.get('PROJECTMAP_GRAMMARS') or str(TOOL.parent/'assets/grammars'))
     root = tmp_path / 'Проект'
     root.mkdir()
     write(root, '.projectmap/config.yaml', "title: Draft\nignore: ['cache/**']\ntargets: {files: 0.9}\n")
@@ -92,21 +92,26 @@ def test_missing_index_readonly(tmp_path):
 def test_strict_cover_is_not_fresh(project):
     write(project,'new/late.py','def late(): return 3\n')
     assert main(['check','--root',str(project),'--only','files','--strict']) == 0
+    assert verify(project)['ok']  # unpinned additions are outside the active graph
+    target=project/'new/panel.py'
+    target.write_bytes(target.read_bytes()+b'# drift\n')
     result=json.loads(call(project,'verify',rc=1))
-    assert not result['ok'] and result['changes']['added']==['new/late.py']
-    assert '+ new/late.py' in detect_changes(graph(project),{})
+    assert not result['ok'] and result['changes']['modified']==['new/panel.py']
+    assert 'new/late.py' not in detect_changes(graph(project),{})
 
 
 def test_same_size_same_mtime_and_deleted(project):
-    target=project/'assets/1.txt'
+    target=project/'new/view.js'
     old=target.stat()
-    target.write_bytes(b'xyz')
+    raw=target.read_bytes();changed=raw.replace(b'runNow',b'runNew')
+    assert len(raw)==len(changed) and raw!=changed
+    target.write_bytes(changed)
     os.utime(target, ns=(old.st_atime_ns,old.st_mtime_ns))
-    (project/'assets/2.txt').unlink()
+    (project/'new/test_panel.py').unlink()
     state=verify(project)
     assert not state['ok']
-    assert state['changes']['modified']==['assets/1.txt']
-    assert state['changes']['removed']==['assets/2.txt']
+    assert state['changes']['modified']==['new/view.js']
+    assert state['changes']['removed']==['new/test_panel.py']
 
 
 @pytest.mark.parametrize('artifact',['map.html','graph.json','verified.json'])
@@ -125,7 +130,7 @@ def test_exclusions_and_content_checks(project):
         write(project,path,'hidden')
     assert verify(project)['ok']
     write(project,'new/view.js','function x(){}\n')
-    with pytest.raises(ValueError,match='изменён'):
+    with pytest.raises(ValueError,match='Active profile source differs'):
         release_context(graph(project),{})
     assert not verify(project)['ok']
     assert update(project) != 0
@@ -136,9 +141,9 @@ def test_config_drift_and_missing_step(project):
     obj=json.loads(manifest.read_text(encoding='utf8'))
     obj['profiles']['current']['journeys']['T1']['steps']=['old/view.js::runNow']
     write(project,'.projectmap/release.json',obj)
-    assert '.projectmap/release.json' in verify(project)['changes']['configuration']
+    assert not verify(project)['ok']  # authority stamp fails before a cross-scope diff
     assert update(project) != 0
-    assert 'old/view.js::runNow' in str(verify(project)['errors'])
+    assert not verify(project)['ok']
 
 
 def test_browser_to_handler_and_conservative_impact(project):
@@ -184,7 +189,7 @@ def test_portable_stdio_and_no_cross_profile_fallback(project):
     assert {'verify_map','release_context','release_impact'} <= {t['name'] for t in results[1]['tools']}
     text=lambda i:results[i]['content'][0]['text']
     assert 'new/view.js' in text(2) and 'T1' in text(2)
-    assert 'old/view.js' not in text(3) and 'old/view.js' in text(4)
+    assert 'old/view.js' not in text(3) and 'old/view.js' not in text(4) and results[4]['isError']
     assert json.loads(text(5))['ok']
     assert json.loads(text(6))['version']=='2'
     assert 'T1' in json.loads(text(7))['declared_journeys']
@@ -285,7 +290,7 @@ def test_malformed_artifact_fails_closed(project):
 def test_complete_example(tmp_path,monkeypatch):
     import shutil
     root=tmp_path/'versioned'
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(TOOL.parent/'assets/grammars'))
+    monkeypatch.setenv('PROJECTMAP_GRAMMARS',os.environ.get('PROJECTMAP_GRAMMARS') or str(TOOL.parent/'assets/grammars'))
     shutil.copytree(TOOL.parent/'examples/versioned',root)
     assert update(root)==0
     assert verify(root,complete=True)['ok']

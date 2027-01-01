@@ -3,13 +3,15 @@
 > [!NOTE]
 > **Engineering case study (Russian):** [AI agent context memory and MAP_PR_AI](https://patola.ru/journal/ai-agent-context-memory-six-days). The memory experiment, project maps, revision-bound evidence and the measured limits of the approach.
 
-[Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [RC7 notes](docs/releases/1.0.0-rc7.en.md) · [AI reading guide](llms.txt) · [MIT](LICENSE)
+[Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [RC8 notes](docs/releases/1.0.0-rc8.en.md) · [AI reading guide](llms.txt) · [MIT](LICENSE)
 
 MAP_PR_AI is a local-first Model Context Protocol (MCP) server and command-line tool that builds a code graph and maintains project context for AI coding agents. It helps an agent navigate an existing repository, inspect source evidence, track a planned change and hand unfinished work to another session without relying solely on conversation history. It is not a coding agent, hosted service or guarantee of correct generated code.
 
-**1.0.0-rc7 · Public Preview · main source snapshot.** Independent acceptance is incomplete. See the [RC7 release notes](docs/releases/1.0.0-rc7.en.md) for what was verified and what remains open. The previous tagged RC6 remains historical.
+**1.0.0-rc8 · Public Preview · main source snapshot.** Independent acceptance is incomplete. See the [RC8 release notes](docs/releases/1.0.0-rc8.en.md) for what was verified and what remains open. The previous tagged RC6 remains historical.
 
-New: [continuation and navigation reports](docs/CONTINUATION.md) provide budgeted ambiguous-symbol results, line-to-commit lookup, check-history comparisons, declared run comparisons and advisory TypeScript SCIP references.
+RC7 introduced [continuation and navigation reports](docs/CONTINUATION.md) provide budgeted ambiguous-symbol results, line-to-commit lookup, check-history comparisons, declared run comparisons and advisory TypeScript SCIP references.
+
+RC8 adds model-free enrichment inventory and bounded resume, symbol-level impact witnesses with source anchors, indexed exact-name lookup and optional observed-test rerun priorities. [Examples and evidence](docs/REUSE-PATTERNS.md).
 
 ![MAP_PR_AI: source graph, verified context, engineering memory](docs/assets/project-map.svg)
 
@@ -84,7 +86,7 @@ Optional local model or embedding connections can enrich retrieval; they do not 
 | Trace how extraction, graph maintenance and MCP fit together | [Architecture](docs/ARCHITECTURE.md), [module map](docs/MODULES.md) |
 | Plan, verify or hand off a task | [Current workflow](docs/QUICKSTART.md#working-with-a-live-map), [workflow reference](docs/AGENT-WORKFLOW.md) |
 | Understand a decision and its check | [Synthetic cart decision record](examples/onboarding/docs/DECISIONS.md), [source](examples/onboarding/src/cart.py), [test](examples/onboarding/tests/test_cart.py) |
-| Check release status, caveats or privacy | [RC7 notes](docs/releases/1.0.0-rc7.en.md), [benchmarks](docs/BENCHMARKS.md), [security](SECURITY.md) |
+| Check release status, caveats or privacy | [RC8 notes](docs/releases/1.0.0-rc8.en.md), [benchmarks](docs/BENCHMARKS.md), [security](SECURITY.md) |
 
 The decision note is a small ADR-style example. It records why the cart starts summing at zero and the expected empty and non-empty cases. The source and test are linked separately; prefer current source and observed checks over historical architecture descriptions. No complete ADR catalogue is claimed.
 
@@ -130,7 +132,7 @@ Core indexing and navigation are local. Optional services, grammar downloads and
 
 ## Documentation
 
-- [Current release and limits](docs/releases/1.0.0-rc7.en.md)
+- [Current release and limits](docs/releases/1.0.0-rc8.en.md)
 - [Agent workflow](docs/AGENT-WORKFLOW.md), [architecture](docs/ARCHITECTURE.md), [examples](docs/EXAMPLES.md) (earlier-version reference; see current quick start for commands)
 - [Project history](docs/HISTORY.md), [engineering journal](https://patola.ru/journal/ai-code-map-bsl-atlas-to-spannercg)
 - [Changelog](CHANGELOG.md), [security](SECURITY.md), [contribution guide](CONTRIBUTING.md)

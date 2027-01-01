@@ -90,11 +90,18 @@ def test_multiple_ways_same_edge(tmp_path):
     edge, = [e for e in g.data["edges"] if e["rel"] == "calls"]
     assert edge["n"] == len(edge["sites"]) == 3
     assert source(g, "main.py:4")["via"][-1] == "shop/public.py:1"
-    assert source(g, "main.py:5", "raw")["via"] == ["main.py:2"]
+    from projectmap.python_calls import call_occurrences
+    occurrences=call_occurrences(files["main.py"],5,"raw")
+    assert len(occurrences)==2
+    with pytest.raises(ValueError,match="Ambiguous"):
+        source(g,"main.py:5","raw")
+    for occurrence in occurrences:
+        assert source(g,"main.py:5","raw",at_utf16=occurrence["utf16"])["via"]==["main.py:2"]
     limited = scoped_graph(g, {"pins": set(files) - {"shop/public.py"}})
     with pytest.raises(ValueError):
         source(limited, "main.py:4")
-    assert source(limited, "main.py:5", "raw")["via"] == ["main.py:2"]
+    for occurrence in occurrences:
+        assert source(limited,"main.py:5","raw",at_utf16=occurrence["utf16"])["via"]==["main.py:2"]
     assert edge["n"] == 3 and edge["line"] == 4
 
 

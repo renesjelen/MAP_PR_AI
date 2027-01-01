@@ -202,3 +202,26 @@ def test_active_profile_revokes_static_and_runtime_impact(project):
             assert 'tests/test_mod.py' not in text and 'tests/test_visible.py' in text
             assert 'tests/test_mod.py' not in tool_impact(same_or_new,{'query':'mod.py','runtime_evidence':enabled})
     assert 'tests/test_mod.py' not in tool_impact(reindexed,{'query':'tests/test_mod.py','runtime_evidence':True})
+
+
+def test_regression_rerun_history_prioritizes_attributed_failure(project):
+    from projectmap.regression import regression_plan
+    root,g,*_=import_one(project)
+    write(root,'mod.py',b'def action():\n    return 4\n')
+    plan=json.loads(regression_plan(g,{'runtime_evidence':True}))
+    history=plan['observed_reruns']
+    assert history['status']=='SUGGESTED'
+    assert history['items'][0]['nodeid']=='tests/test_mod.py::test_b'
+    assert {row['nodeid'].rsplit('::',1)[1] for row in history['items']}=={'test_a','test_b','test_d'}
+    assert all(row['run_again'] and row['current_outcome']=='UNKNOWN' and row['source_relation']=='HISTORIC' for row in history['items'])
+    assert all(row['evidence'][0]['path']=='mod.py' and row['evidence'][0]['historical_lines']==[2] for row in history['items'])
+    assert not plan['can_skip_tests'] and not plan['tests_executed']
+    assert not history['can_skip_tests'] and not history['tests_executed']
+    assert not ledger.rerun_suggestions(g,{'other.py'})['items']
+
+
+def test_rerun_projection_filters_denied_tests(project):
+    root,g,*_=import_one(project)
+    write(root,'.projectmap/config.yaml',b'ignore: ["tests/**"]\n')
+    history=ledger.rerun_suggestions(g,{'mod.py'})
+    assert not history['items'] and 'tests/test_mod.py' not in json.dumps(history)

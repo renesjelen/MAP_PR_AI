@@ -102,7 +102,8 @@ def test_profile_scope_no_annotation_leak(tmp_path):
     pins={p:sha(root/p) for p in (ORIGINAL,TRAP)}
     model={"schema":1,"active":"p","profiles":{"p":{"version":"one","pins":pins}}}
     put(root,".projectmap/release.json",json.dumps(model))
-    assert update(root)==0;assert_public(root,"bound",ORIGINAL,id)
+    assert update(root)==0
+    assert facts(root)==[] and mcp(root)["items"]==[] # unproven authored prose is private in scoped views
     pins.pop(ORIGINAL);model["profiles"]["p"]["version"]="two"
     put(root,".projectmap/release.json",json.dumps(model));assert update(root)==0
     assert facts(root)==[] and mcp(root)["items"]==[]
@@ -111,7 +112,8 @@ def test_profile_scope_no_annotation_leak(tmp_path):
     assert ledger(root)[0]["id"]==id
     pins[ORIGINAL]=sha(root/ORIGINAL);model["profiles"]["p"]["version"]="three"
     put(root,".projectmap/release.json",json.dumps(model));assert update(root)==0
-    assert_public(root,"bound",ORIGINAL,id)
+    assert facts(root)==[] and mcp(root)["items"]==[]
+    assert ledger(root)[0]["id"]==id and ledger(root)[0]["text"]==MARK
 
 def test_corrupt_ledger_refuses_without_overwrite(tmp_path):
     root=tmp_path;seed(root);p=root/LEDGER;bad=p.read_text("utf8").replace(MARK,MARK+"bad")
