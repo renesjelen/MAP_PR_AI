@@ -360,6 +360,15 @@ def choose(g, path, number, name, local_id, *, observed_id=None, occurrence=None
             independent = local_id or observed_id
             proof = dict(status="confirmed" if independent else "advisory", **spans)
             proof.update({k:info[k] for k in ("tool", "version", "revision", "index")})
+            # Provider declaration and native/observed binding have distinct bases.
+            proof["relation"] = "declaration_reference"
+            proof["binding_basis"] = ("native_source" if local_id else
+                                      "observed_dispatch" if observed_id else "external_advisory")
+            proof["source_document"] = {"path": path, "text_digest": g.nodes["file:" + path]["text_sha256"]}
+            target_path = g.nodes[target]["path"]
+            proof["target_document"] = {"path": target_path,
+                                        "text_digest": g.nodes["file:" + target_path]["text_sha256"],
+                                        "symbol_id": target}
             if not independent:
                 proof.update(candidate=target, reason="independent_binding_unproven")
                 return None, proof

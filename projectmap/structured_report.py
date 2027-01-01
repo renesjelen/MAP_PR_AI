@@ -169,7 +169,14 @@ def _structured_report_unscoped(g, args):
             raw=args['observations_json']
             if not isinstance(raw,str) or len(raw.encode('utf8'))>128000:
                 raise ValueError('Semantic observation limit')
-            cross=compare(report,_parse(raw))
+            observations = _parse(raw)
+            if isinstance(observations, dict):
+                from .lsp_observations import compare_lsp
+                cross = compare_lsp(g, report, observations)
+                if graph_revision(g, check_disk=True) != report["graph_revision"]:
+                    raise ValueError("Source snapshot changed during external observation comparison")
+            else:
+                cross = compare(report, observations)
             result['crosscheck']=cross
             if cross['uncompared'] or any(r['status']!='MATCH' for r in cross['observations']):
                 status='rejected' if mode=='verify' else 'warning'

@@ -568,7 +568,7 @@ TOOLS.append(("structured_report",
               "Optional draft is the visible report JSON; one deterministic repair. "
               "verify rejects unsupported claims, navigate returns explicit warnings.",
               {"sites": BATCH, "mode": {"type": "string", "enum": ["verify", "navigate"]},
-               "observations_json":dict(Q,description="Optional normalized Serena/LSP/SCIP/Griffe observations JSON array; compare only."), "draft": {"type": "string"}, "repair": {"type": "boolean"}, "profile": Q}))
+               "observations_json":dict(Q,description="Optional legacy observations JSON array or projectmap.lsp-observations.v2 envelope; compare only."), "draft": {"type": "string"}, "repair": {"type": "boolean"}, "profile": Q}))
 REQUIRED["structured_report"] = ["sites"]
 HANDLERS["structured_report"] = structured_report
 

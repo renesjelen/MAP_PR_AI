@@ -24,6 +24,7 @@ def decode(g, index):
     seen = set()
     embedded = 0
     matched_text = set()
+    document_digests = {}
     for doc in index.documents:
         path = doc.relative_path.replace('\\', '/')
         if not path.endswith(('.ts','.tsx','.mts','.cts')):
@@ -31,6 +32,7 @@ def decode(g, index):
         require(path not in seen and 'file:'+path in g.nodes, STALE)
         seen.add(path)
         text = _checked(g, path)
+        document_digests[path] = digest(text.encode("utf8"))
         require(not doc.text or doc.text.replace('\r\n','\n') == text.replace('\r\n','\n'), STALE)
         embedded += bool(doc.text)
         if doc.text:
@@ -60,7 +62,7 @@ def decode(g, index):
             key = (path if occ.symbol.startswith('local ') else '', occ.symbol)
             if occ.symbol_roles & 1:
                 ids = nodes[path, row+1, name]
-                definitions[key].append(ids[0] if len(ids)==1 else None)
+                definitions[key].append((ids[0], row, a, b, encoding) if len(ids)==1 else None)
             else:
                 references.add((key, path, row+1, a, b, encoding))
     require(seen, 'No TypeScript documents')
@@ -70,13 +72,24 @@ def decode(g, index):
         choices = definitions.get(key, [])
         if len(choices) != 1 or not choices[0]:
             continue
-        target = choices[0]
+        target, def_row, def_start, def_end, def_encoding = choices[0]
         reverse[target].append(len(rows))
+        target_path = g.nodes[target]['path']
         rows.append(dict(path=path, line=line, start=start, end=end,
                          position_encoding=encoding, target=target,
+                         relation="reference_advisory",
+                         source_text_digest=document_digests[path],
+                         target_path=target_path, target_text_digest=document_digests[target_path],
+                         definition_range=[def_row, def_start, def_end],
+                         definition_position_encoding=def_encoding,
                          source_text_matched=path in matched_text,
-                         definition_text_matched=g.nodes[target]['path'] in matched_text))
-    return dict(status='advisory', documents=len(seen), embedded_texts=embedded,
+                         definition_text_matched=target_path in matched_text))
+    tool = meta.tool_info
+    import re
+    label = lambda value: value if re.fullmatch(r"[a-zA-Z0-9._+-]{1,64}", value) else None
+    return dict(status='advisory', provider={"kind": "scip", "name": label(tool.name),
+                "version": label(tool.version)}, proves_execution=False,
+                documents=len(seen), embedded_texts=embedded,
                 external_index_freshness=('embedded_texts_match' if embedded == len(seen) else 'not_fully_verified'),
                 unresolved=len(references)-len(rows), references=rows, incoming=dict(reverse))
 
@@ -86,9 +99,13 @@ def links(root, path):
     from .scip_wire import Index
     from .mcp_server import Graph
     g = Graph(root, local(root, load_config(root).graph))
+    from .explore import graph_revision
+    revision = graph_revision(g, check_disk=True)
     raw = _read(path, LIMIT)
     try:
         index = Index.FromString(raw)
     except DecodeError as exc:
         raise ValueError(INVALID) from exc
-    return dict(decode(g, index), index_sha256=digest(raw))
+    result = decode(g, index)
+    require(graph_revision(g, check_disk=True) == revision, STALE)
+    return dict(result, index_sha256=digest(raw), graph_revision=revision)
