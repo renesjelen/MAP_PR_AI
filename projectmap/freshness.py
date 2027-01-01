@@ -63,7 +63,8 @@ def atomic_text(path, text):
             temporary.unlink(missing_ok=True)
             raise
     try:
-        os.replace(temporary, path)
+        from .atomic_replace import replace
+        replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 

@@ -86,7 +86,9 @@ def cache_fingerprints(root, languages):
         base=Path(current)
         dirs[:]=[d for d in dirs if not (base/d).is_symlink() and (base/d).resolve()==base/d]
         for name in sorted(files):
-            stem=name.split('.',1)[0];language=aliases.get(stem)
+            stem=name.split('.',1)[0]
+            if stem.startswith('libtree_sitter_'):stem=stem[3:]  # Linux/macOS native names
+            language=aliases.get(stem)
             if language is None:continue
             p=base/name
             try:

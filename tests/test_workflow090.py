@@ -184,7 +184,9 @@ def test_mcp_no_writes_without_graph(tmp_path,monkeypatch):
         data=dict(jsonrpc='2.0',id=1,method='tools/call',params=dict(name=name,arguments=args))
         return server.handle(data,g)['result']
     assert not ask('agent_start')['isError']
-    assert ask('agent_handoff',summary='x',next='y',task='T',save=True)['isError']
+    # The locked MCP schema rejects the forbidden save argument before dispatch.
+    denied=server.handle(dict(jsonrpc='2.0',id=2,method='tools/call',params=dict(name='agent_handoff',arguments=dict(summary='x',next='y',task='T',save=True))),g)
+    assert denied['error']['code']==-32602
     assert not g.path.exists() and not (tmp_path/'.projectmap').exists()
 
 

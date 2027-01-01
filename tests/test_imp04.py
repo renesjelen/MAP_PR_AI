@@ -166,31 +166,37 @@ def test_git_branch_staged_untracked_and_same_mtime(tmp_path):
 
 def test_configuration_and_grammar_input(app,monkeypatch,tmp_path):
     supplied=Path(os.environ.get('PROJECTMAP_GRAMMARS') or (Path(M.__file__).resolve().parents[1]/'assets/grammars'))
-    dlls=list(supplied.rglob('tree_sitter_javascript.*'))
+    dlls=list(supplied.rglob('*tree_sitter_javascript.*'))
     assert dlls,'real packaged grammar required'
+    # Use the actual native library cache layout, never a flattened decoy. An
+    # isolated worker releases Windows DLL handles before the mutation.
     grammar=tmp_path/'grammars'
-    grammar.mkdir()
-    for p in dlls:shutil.copyfile(p,grammar/p.name)
-    monkeypatch.setenv('PROJECTMAP_GRAMMARS',str(grammar))
+    shutil.copytree(supplied,grammar)
+    env=dict(os.environ,PROJECTMAP_GRAMMARS=str(grammar),PROJECTMAP_OFFLINE='1',PROJECTMAP_NO_MODELS='1')
+    kit=Path(M.__file__).resolve().parents[1]
+    code="import sys,json;from pathlib import Path;from projectmap.following import once;print(json.dumps(once(Path(sys.argv[1]),full=sys.argv[2]=='full'),ensure_ascii=False))"
+    def isolated(full=False):
+        proc=subprocess.run([sys.executable,'-B','-X','utf8','-c',code,str(app),'full' if full else 'warm'],cwd=kit,env=env,capture_output=True,encoding='utf8',timeout=90)
+        assert proc.returncode==0,(proc.stdout,proc.stderr)
+        return json.loads(proc.stdout.strip().splitlines()[-1])
     write(app,'ui.js','function start(){return 1;}\nstart();\n')
-    initial=F.once(app)
+    initial=isolated()
     assert initial['cache']['parsed']>=1
-    # Change the exact grammar asset bytes in this disposable copy. The DLL
-    # code is unchanged; PE overlay bytes are not a change to executable code.
-    target=grammar/dlls[0].name
+    assert any(n['kind']=='symbol' and n.get('path')=='ui.js' and n.get('label')=='start' for n in graph(app,initial)[0]['nodes'])
+    target=grammar/dlls[0].relative_to(supplied)
     with target.open('ab') as out:out.write(b'IMP04 grammar revision marker')
     write(app,'lib.py','def work(): return 4\n')
-    r=F.once(app)
+    r=isolated()
     assert r['cache']['parsed']>=2  # edited Python and unchanged JS with changed grammar pin
-    full=F.once(app,full=True)
+    full=isolated(full=True)
     assert graph(app,r)==graph(app,full)
     write(app,'.projectmap/config.yaml','ignore: [".projectmap/**", "closed_secret_path.py"]\n')
-    r=F.once(app)
+    r=isolated()
     assert r['cache']['dependencies']['reason']=='cold_or_invalid'
     active=app/fact_cache.STORE/(read(app/F.HOME/'state.json')['slot']+'.json')
     for p in [active,app/r['graph'],app/r['html'],app/F.HOME/'state.json']:
         assert b'IMP04_PRIVATE_MARKER_891' not in p.read_bytes() and b'closed_secret_path.py' not in p.read_bytes()
-    full=F.once(app,full=True)
+    full=isolated(full=True)
     assert graph(app,r)==graph(app,full)
 
 def rpc(g,name,query):

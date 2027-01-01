@@ -417,7 +417,11 @@ HANDLERS.update(task_tools.HANDLERS)
 
 
 def tool_schemas() -> list[dict[str, Any]]:
-    return [{"name": name, "description": about, "inputSchema": {"type": "object", "properties": props, "required": task_tools.REQUIRED.get(name, ["query"] if "query" in props else []),"additionalProperties":False}}
+    # All guarded tools already enforce an optional active-profile assertion.
+    # Advertise the existing argument so closed schemas do not reject it before
+    # scope.guard_call can distinguish a permitted profile from a denied one.
+    profile={"type":"string","description":"Optional assertion of the active profile; never widens scope."}
+    return [{"name": name, "description": about, "inputSchema": {"type": "object", "properties": dict({"profile":profile},**props), "required": task_tools.REQUIRED.get(name, ["query"] if "query" in props else []),"additionalProperties":False}}
             for name, about, props in TOOLS]
 
 

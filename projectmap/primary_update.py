@@ -47,7 +47,8 @@ def _bytes(path,raw):
             out.write(raw);out.flush();os.fsync(out.fileno())
         except BaseException:
             out.close();temporary.unlink(missing_ok=True);raise
-    try:os.replace(temporary,path)
+    from .atomic_replace import replace
+    try:replace(temporary,path)
     finally:temporary.unlink(missing_ok=True)
 
 def _json(path,value):

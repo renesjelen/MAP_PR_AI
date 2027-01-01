@@ -71,7 +71,10 @@ def uri_path(g, value):
         decoded = unquote(parts.path, errors="strict")
         if any(c in decoded for c in ("\x00", "\r", "\n", "%", "\\")):
             raise ValueError
-        path = Path(url2pathname(parts.path))
+        # Pyright on Windows returns file:///c%3A/...; decode once before
+        # the platform pathname conversion. Percent signs after decoding are
+        # already forbidden above, so this cannot enable double decoding.
+        path = Path(url2pathname(decoded))
         root = g.root.resolve()
         if not path.is_absolute() or ".." in path.parts or path.anchor != root.anchor:
             raise ValueError
@@ -115,16 +118,23 @@ def compare_lsp(g, report, envelope):
     rows = envelope["observations"]
     need(isinstance(docs, list) and len(docs) <= 128 and isinstance(rows, list) and 1 <= len(rows) <= 64)
     by_uri = {}
+    by_path = {}
     for doc in docs:
         need(isinstance(doc, dict) and set(doc) == {"uri", "text_digest", "version", "saved"}
              and isinstance(doc["uri"], str) and len(doc["uri"]) <= 4096 and sha(doc["text_digest"])
              and type(doc["version"]) is int and doc["version"] >= 0 and type(doc["saved"]) is bool)
         need(doc["uri"] not in by_uri)
         by_uri[doc["uri"]] = doc
+        try:
+            path = uri_path(g, doc["uri"])
+        except ObservationError:
+            continue  # No use or read of an out-of-scope declaration.
+        need(path not in by_path)  # Distinct URI spellings cannot supply rival pins.
+        by_path[path] = doc
 
     def current(uri):
         path = uri_path(g, uri)
-        doc = by_uri.get(uri)
+        doc = by_path.get(path)
         if doc is None:
             raise ObservationError("NO_DOCUMENT")
         if not doc["saved"]:
@@ -197,8 +207,14 @@ def compare_lsp(g, report, envelope):
                 result["references"].append({"path": p, "text_digest": d["text_digest"],
                     "document_version": d["version"], "codepoint_range": r, "relation": "reference_advisory"})
             for diag in row["diagnostics"]:
-                need(isinstance(diag, dict) and set(diag) <= {"range", "severity", "message", "code", "source"}
+                need(isinstance(diag, dict) and set(diag) <= {"range", "severity", "message", "code", "source", "codeDescription"}
                      and {"range", "message"} <= set(diag))
+                # Standard Pyright diagnostic metadata; validate shape without
+                # accessing or echoing the external URI.
+                if 'codeDescription' in diag:
+                    description=diag['codeDescription']
+                    need(isinstance(description,dict) and set(description)=={'href'}
+                         and isinstance(description['href'],str) and len(description['href'])<=4096)
                 severity = diag.get("severity")
                 need(severity is None or type(severity) is int and 1 <= severity <= 4)
                 result["diagnostics"].append({"codepoint_range": span(text, diag["range"], encoding),

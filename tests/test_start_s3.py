@@ -68,7 +68,7 @@ def test_grammar_revision_without_source_change(tmp_path):
     if not prepared or not (Path(prepared)/'tree-sitter-language-pack').exists():pytest.skip('Prepared real tree-sitter cache required')
     cache=tmp_path/'cache';shutil.copytree(prepared,cache);root=tmp_path/'app';root.mkdir();js=root/'ui.js';js.write_text('function start(){return 1;}\nstart();',encoding='utf8');old=js.read_bytes()
     env=dict(os.environ,PROJECTMAP_GRAMMARS=str(cache),PROJECTMAP_NO_MODELS='1');r=command(root,'setup','--offline',env=env);assert r.returncode==0,(r.stdout,r.stderr)
-    f=next(cache.rglob('tree_sitter_javascript.*'));f.write_bytes(f.read_bytes()+b'grammar revision control')
+    f=next(cache.rglob('*tree_sitter_javascript.*'));f.write_bytes(f.read_bytes()+b'grammar revision control')
     r=command(root,'verify',env=env);assert r.returncode==1 and json.loads(r.stdout)['parsing']['cache_signature']=='changed'
     r=command(root,'maintain','--apply','--offline',env=env);assert r.returncode==0,(r.stdout,r.stderr);result=json.loads(r.stdout);assert result['applied'] and result['after']['parsing']['cache_signature']=='current' and result['after']['parsing']['status']=='no_reported_errors'
     assert js.read_bytes()==old

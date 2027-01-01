@@ -88,6 +88,7 @@ def test_scope_switch_no_denied_source_open(tmp_path,monkeypatch):
         assert DENIED not in out and MARKER not in out,(name,out)
     assert rpc(g,'search',query='usable_entry')['isError'] is False
     assert ALLOWED in json.dumps(rpc(g,'search',query='usable_entry'))
+    assert not rpc(g,'search',query='usable_entry',profile='limited')['isError']
     assert rpc(g,'search',query='usable_entry',profile='wide')['isError']
     # An incremental generation after permitted source edit must create an
     # actual active facts cache, not pass merely because raw full index had none.

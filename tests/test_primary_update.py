@@ -226,7 +226,7 @@ def test_primary_disappearing_input_and_two_processes(pair,capsys):
 
 def test_primary_corrupt_cache_and_grammar(pair,capsys,monkeypatch,tmp_path):
     a,b=pair
-    supplied=Path(os.environ.get('PROJECTMAP_GRAMMARS') or (Path(M.__file__).resolve().parents[1]/'assets/grammars'));dlls=list(supplied.rglob('tree_sitter_javascript.*'));assert dlls
+    supplied=Path(os.environ.get('PROJECTMAP_GRAMMARS') or (Path(M.__file__).resolve().parents[1]/'assets/grammars'));dlls=list(supplied.rglob('*tree_sitter_javascript.*'));assert dlls
     # A flat DLL is not a cache for tree-sitter-language-pack. Retain the
     # entire pinned layout; execute builds in distinct processes because
     # Windows locks a DLL loaded into the current process. The mutation below

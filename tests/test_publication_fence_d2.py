@@ -67,6 +67,8 @@ p.update(Path(sys.argv[1]))
     full=json.loads((root/P.load_config(root).graph).read_bytes())
     # Build timestamps are intentionally volatile; compare every semantic field.
     graph.pop("built_at");full.pop("built_at")
+    # The measured build duration is not a semantic field either.
+    graph["source"].pop("seconds",None);full["source"].pop("seconds",None)
     assert graph==full
 
 
