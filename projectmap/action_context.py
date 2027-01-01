@@ -55,7 +55,11 @@ def action_packet(g,args):
                     if path not in item.get('matched',[]) or item.get('source_current') is not True:continue
                     note=item.get('source');node=g.nodes.get('file:'+note) if isinstance(note,str) else None
                     if node is None:continue
-                    try:_checked(g,note)
+                    try:
+                        from .freshness import local, sha
+                        from .task_tools import _text
+                        if _text(g,note) is None or not node.get("content_sha256") or sha(local(g.root,note))!=node["content_sha256"]:
+                            continue
                     except (ValueError,OSError,KeyError,TypeError):continue
                     groups['decisions'].append({k:item[k] for k in ('id','source','summary','status','source_current') if k in item})
             except (ValueError,OSError,KeyError,TypeError):gaps.append('Task decision context unavailable; use task_resume.')

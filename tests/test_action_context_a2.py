@@ -41,3 +41,21 @@ def test_retired_rows_are_acknowledged_only_after_delivery():
     assert not c.acknowledge(changed,changed.text[:-1]);retry=c.editor('m.py','one\nnew\n');assert retry.invalidated==(1,2,3)
     assert c.acknowledge(retry,retry.text);unchanged=c.editor('m.py','one\nnew\n');assert unchanged.reused==2 and not unchanged.invalidated
     c.reset('new-chat');fresh=c.editor('m.py','one\nnew\n');assert fresh.lines==(1,2) and not fresh.invalidated
+# Reuse the repository's real, disposable workflow fixture, not a mock decision.
+from test_change_context0150 import saved, edit, call
+from projectmap.freshness import update
+
+
+def test_current_authored_decision_and_changed_source(saved):
+    edit(saved)
+    call(saved,'change_review',True,task='UI')
+    assert update(saved)==0
+    g=Graph(saved,saved/'.projectmap/out/graph.json')
+    args={'query':'service.py::purge','view':'action','task':'UI','session':'decision','max_tokens':3000}
+    value=json.loads(task_context(g,args)); decisions=value['sections'].get('decisions',[])
+    assert any(d['id']=='keep' and d['source']=='record.md' and d['source_current'] is True for d in decisions)
+    (saved/'record.md').write_text('Modified source: historical decision only','utf8')
+    assert update(saved)==0
+    g=Graph(saved,saved/'.projectmap/out/graph.json')
+    newer=json.loads(task_context(g,{**args,'since':value['receipt']}))
+    assert not any(d['id']=='keep' for d in newer.get('sections',{}).get('decisions',[]))
