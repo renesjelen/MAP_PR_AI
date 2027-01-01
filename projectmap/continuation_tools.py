@@ -13,7 +13,9 @@ from .scope import _public_stamp
 def explain(root, path, line):
     from .continuity import previous, tasks
     from .handoff_bundle import _worktree_git, _worktree_vs_head
-    require(path in tracked_files(root, config=load_config(root)) and line > 0, 'Unknown source')
+    cfg=load_config(root)
+    visible=set(tracked_files(root,config=cfg))
+    require(path in visible and line > 0, 'Unknown source')
     source = local(root, path)
     before = sha(source)
     raw = _worktree_git(root, ['rev-parse', 'HEAD'])
@@ -29,6 +31,8 @@ def explain(root, path, line):
                                  f'{line},{line}', head, '--', path])
     require(blame and re.fullmatch('[a-f0-9]{40,64}', blame.split()[0]), 'Line unavailable')
     result['commit'] = blame.split()[0]
+    result['decision_associations']=[]
+    from .line_decisions import associations
     for item in tasks(root):
         task = item['task']
         plan = worklog.latest(root, task, 'plan')
@@ -40,6 +44,35 @@ def explain(root, path, line):
         if snapshot and snapshot['files'].get(path) == before:
             result['candidates'].append(dict(task=task, checkpoint=handoff['inputs'],
                                               basis='planned_path_and_matching_file'))
+            # Read only same-task referenced note files currently visible.
+            from .handoff_bundle import NOTE_KINDS
+            from .knowledge import allowed
+            current={path:before}
+            refs=handoff['data'].get('note_refs',[])
+            if isinstance(refs,list) and len(refs)<=64:
+                for ref in refs:
+                    note=ref.get('path') if isinstance(ref,dict) else None
+                    if (isinstance(note,str) and note in visible and allowed(note)
+                            and not cfg.is_ignored(note) and ref.get('kind') in NOTE_KINDS):
+                        try:
+                            f=local(root,note)
+                            if f.is_file() and f.stat().st_size<=2_000_000:current[note]=sha(f)
+                        except (ValueError,OSError):
+                            pass
+                review=worklog.latest(root,task,'review')
+                worklog.require_visible_history(root,[review])
+                result['decision_associations'].extend(associations(root,task,plan,review,handoff,snapshot,current,cfg,
+                    path=path,line=line,commit=result['commit']))
+    count=len(result['decision_associations'])
+    if count==1:
+        result['attribution']='EXPLICIT_AUTHORED_ASSOCIATION'
+    elif count>1:
+        result['attribution']='AMBIGUOUS_AUTHORED_ASSOCIATIONS'
+    else:
+        result['reason']='no_current_explicit_line_decision'
+        result['next_step']='Inspect task_resume and record an explicit line decision; do not infer motives from commits.'
+    result['runtime_verified']=False
+    result['author_approval']='UNKNOWN'
     require(sha(source) == before and _worktree_git(root, ['rev-parse','HEAD']) == raw,
             'Source changed during lookup')
     return result

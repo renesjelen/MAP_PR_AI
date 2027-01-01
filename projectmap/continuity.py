@@ -186,6 +186,10 @@ def resume(root,request=None,health=None,short=False,offset=0,limit=25,*,profile
     if latest:
         from .transfer import resume_index
         state['transfer_index']=resume_index(rows,now['files'],cfg)
+        if plan and handoff:
+            from .line_decisions import associations
+            state['transfer_index']['line_decisions']=associations(root,task,plan,review,handoff,previous(root,handoff),
+                now['files'],cfg,include_checks=False)
     if handoff:
         state['handoff']={k:handoff['data'].get(k) for k in ('summary','next','paths','blockers')}
         state['handoff']['at']=handoff['at']

@@ -23,7 +23,7 @@ from .scope import authority, _public_stamp
 STORE = '.projectmap/private-sessions/handoff-bundles'
 ERROR = 'Handoff evidence unavailable, changed or outside current authority; resume and verify the current task'
 MAX_BYTES = 12_000_000
-NOTE_KINDS = frozenset(('goal','constraint','hypothesis','failed_hypothesis','question','risk','last_result','next_effect','decision','rejected_option'))
+NOTE_KINDS = frozenset(('goal','constraint','hypothesis','failed_hypothesis','question','risk','last_result','next_effect','decision','rejected_option','rejection_reason'))
 RENDERED = ('handoff.json','handoff.md','handoff.html')
 
 
@@ -324,7 +324,7 @@ def assemble(root,task):
     if isinstance(scope_pending,dict):scope_pending=scope_pending.get('status')
     if scope_pending=='required':blockers.append('scope_review_required')
     if not verified:blockers.append('map_not_verified')
-    payload=dict(schema=1,task=task,basis=before,decision_references=[dict(r,approval='UNKNOWN') for r in notes if r['kind'] in ('decision','rejected_option')],stage=state.get('stage','UNKNOWN'),history=history,record_ids=record_ids,
+    payload=dict(schema=1,task=task,basis=before,decision_references=[dict(r,approval='UNKNOWN') for r in notes if r['kind'] in ('decision','rejected_option','rejection_reason')],stage=state.get('stage','UNKNOWN'),history=history,record_ids=record_ids,
                 authored_reference_record=handoff_id,goals=goals or [{'status':'UNKNOWN'}],constraints=constraints,
                 decisions=decisions,decision_proposals=decision_proposals,verified_facts=facts,checks=checks,blockers=list(dict.fromkeys(blockers)),
                 hypotheses=[r for r in notes if r['kind'] in ('hypothesis','failed_hypothesis')],
