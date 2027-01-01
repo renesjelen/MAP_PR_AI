@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 
 from .config import load_config, load_config_public, private
@@ -27,7 +27,7 @@ DIRECTIVES = ('AGENTS.override.md','AGENTS.md','CLAUDE.md','.github/copilot-inst
 
 def document(root, name, *, directory=False):
     require(words(name) and '\\' not in name and not private(name) and
-            not any(x.casefold() in ('.git','.ssh','.aws') or Path(x).is_reserved() for x in name.split('/')),
+            not any(x.casefold() in ('.git','.ssh','.aws') or PureWindowsPath(x).is_reserved() for x in name.split('/')),
             'Нужен открытый относительный путь проекта')
     path=local(root,name)
     require(path.is_dir() if directory else path.is_file(),'Путь не найден: '+name)
@@ -37,7 +37,7 @@ def document(root, name, *, directory=False):
 def scope_path(root, name):
     require(words(name) and '\\' not in name and not private(name) and not name.startswith('/')
             and not any(x in ('.','..','') or x.casefold() in ('.git','.ssh','.aws')
-                        or Path(x).is_reserved() for x in name.split('/')), 'Недопустимый путь задачи')
+                        or PureWindowsPath(x).is_reserved() for x in name.split('/')), 'Недопустимый путь задачи')
     local(root,name)
     return name
 

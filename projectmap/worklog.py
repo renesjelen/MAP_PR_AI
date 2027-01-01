@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 
 from .config import load_config
@@ -19,7 +19,7 @@ KINDS = {'task_prepare':'plan', 'change_review':'review', 'agent_handoff':'hando
 
 def identifier(value):
     require(isinstance(value, str) and re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}', value)
-            and not Path(value).is_reserved(), 'Нужен безопасный ID задачи')
+            and not PureWindowsPath(value).is_reserved(), 'Нужен безопасный ID задачи')
     return value
 
 
@@ -249,7 +249,7 @@ def proposals(root, task, *, visible_only=False):
 def valid_artifact(root,task,receipt):
     name=receipt.get('artifact')
     if not (isinstance(name,str) and re.fullmatch(r'[A-Za-z0-9_-]{1,120}\.(?:log|txt)',name)
-            and not Path(name).is_reserved() and valid_sha(receipt.get('artifact_sha256'))):
+            and not PureWindowsPath(name).is_reserved() and valid_sha(receipt.get('artifact_sha256'))):
         return False
     path=local(root,folder(root,task).relative_to(root).as_posix()+'/'+name)
     if not path.is_file() or not 0<path.stat().st_size<=16_384:
@@ -327,7 +327,7 @@ def completion(root, task):
         if status=='PASS':
             name=row.get('log')
             valid=(words(name) and re.fullmatch(r'[A-Za-z0-9_-]{1,120}\.(?:log|txt|json)',name)
-                   and name!='evidence.json' and not Path(name).is_reserved() and valid_sha(row.get('sha256'))
+                   and name!='evidence.json' and not PureWindowsPath(name).is_reserved() and valid_sha(row.get('sha256'))
                    and row.get('kind')==kind and (kind!='manual' or words(row.get('observer'))))
             if valid:
                 path=local(root,home.relative_to(root).as_posix()+'/'+name)
