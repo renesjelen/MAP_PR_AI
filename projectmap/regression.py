@@ -41,7 +41,7 @@ def walk(data, scope, seeds, depth):
         if not a or not b or a == b:
             continue
         weak = (edge.get('how') in ('unique', 'url_only', 'cargo_use') or
-                edge['rel'] in ('imports', 'refers_to') or
+                edge['rel'] in ('imports', 'refers_to', 'calls_ref') or
                 (edge['rel'] == 'covers' and not edge.get('line')))
         incoming[b].append((a, weak, edge))
         dependencies[a].add(b)

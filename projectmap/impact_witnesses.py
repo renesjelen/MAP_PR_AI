@@ -166,9 +166,13 @@ def report(g,args):
     anchors=Anchors(g)
     for index,(key,weak,path) in enumerate(results[offset:offset+limit],offset):
         node=g.nodes[key]
+        witness=[anchors.edge(e) for e in path]
+        states={e[k] for e in witness for k in ('source_state','target_state')}
+        fresh=states.issubset({'bytes_match','text_match'})
         item=dict(consumer=identity(node),kind=node['kind'],test_candidate=test_candidate(node),
-                  distance=len(path),confidence='advisory' if weak else 'resolved_static',
-                  witness=[anchors.edge(e) for e in path])
+                  distance=len(path),confidence='stale_or_unverified' if not fresh else 'advisory' if weak else 'resolved_static',
+                  anchor_state='matched' if fresh else 'stale_or_unverified',
+                  witness_kind='static_graph_reachability',current_binding_verified=False,witness=witness)
         result['items'].append(item)
         result['next_offset']=index+1 if index+1<len(results) else None
         if count(render())>budget:

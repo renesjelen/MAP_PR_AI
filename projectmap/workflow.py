@@ -24,7 +24,7 @@ TOOLS = {
     'change_context':('Решения, инциденты и незакрытые проверки по реальным правкам, включая выход за план.',dict(SLICE,task=S)),
     'task_resume':('Продолжить локальную задачу по журналу, файлам и проверкам после смены агента.',dict(SLICE,task=S)),
     'architecture_map':('Подсистемы и основания, файлы, связи, тесты. Режимы groups, files, dependencies, tests.',dict(SLICE,query=S,mode=S)),
-    'process_map':('Действие через интерфейс, HTTP, проверки и изменения данных. Режимы maintain, migrate, evidence.',dict(SLICE,query=S,mode=S)),
+    'process_map':('Действие через интерфейс, HTTP, проверки и изменения данных. Режимы maintain, migrate, evidence, dataflow (field=parameter or dotted attribute).',dict(SLICE,query=S,mode=S,field=S)),
     'behavior_map':('Режимы запуска, порядок обработчиков, явные условия отказа и ответы.',dict(SLICE,query=S,mode=S)),
     'project_knowledge':('Источники проекта, декларации, связи, решения, ограничения и инвентарь до построения графа. mode=annotations: сохранённые описания и нерешённые привязки по проверенному индексу.',dict(SLICE,query=S,mode=S)),
     'entity_atlas':('Сущность, обработчики, проверки прав, обращения к данным и статические связи тестов.',dict(SLICE,query=S,mode=S)),

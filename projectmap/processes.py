@@ -228,6 +228,9 @@ def select(graph,query):
 
 
 def read(g,args):
+    if args.get("mode")=="dataflow":
+        from .data_flow import read as flow
+        return flow(g,args)
     from .knowledge_tools import require_graph
     try:
         require_graph(g)

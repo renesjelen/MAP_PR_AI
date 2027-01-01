@@ -80,7 +80,9 @@ def session(raw):
 def process(raw):
     state=pick(raw,'mode','source','routes','total','next_offset','offset','partial_web_count')
     state.update(runtime_verified=False,tests_executed=False,static_only=True)
-    if raw['mode']=='evidence':
+    if raw['mode'] in ('evidence','dataflow'):
+        if raw['mode']=='dataflow':
+            state.update(pick(raw,'field','endpoint','graph_revision','partial','effects','gaps','bounds'))
         return state,{'evidence':raw['items']}
     groups={k:[] for k in ('routes','entries','failures','operations','tests')}
     for i,r in enumerate(raw['items']):
