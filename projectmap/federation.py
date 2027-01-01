@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import re
 import secrets
 import sys
@@ -28,6 +29,23 @@ def encode(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+def _lexical(path):
+    return Path(os.path.abspath(path))
+
+
+def _plain_path(path):
+    # Reject redirection before reading any source. Path.resolve alone turns
+    # a junction into its target and can accidentally authorize a revoked root.
+    candidate=_lexical(path)
+    for component in reversed((candidate,*candidate.parents)):
+        info=component.lstat()
+        if component.is_symlink() or getattr(info,'st_file_attributes',0)&0x400:
+            raise ValueError('redirected federation path')
+    if candidate.resolve(strict=True)!=candidate:
+        raise ValueError('redirected federation path')
+    return candidate
+
+
 def _tracked(root):
     return [p for p in tracked_files(root,config=load_config(root)) if p.casefold().endswith('.py')]
 
@@ -36,7 +54,7 @@ def _snapshot(root):
     files={}
     total=0
     for name in sorted(_tracked(root)):
-        path=local(root,name)
+        path=_plain_path(local(root,name))
         with path.open('rb') as stream:raw=stream.read(MAX_FILE_BYTES+1)
         total+=len(raw)
         if len(raw)>MAX_FILE_BYTES or total>32*1024*1024 or len(files)>=2000:
@@ -93,12 +111,12 @@ def _module_bindings(tree):
 
 class Federation:
     def __init__(self, manifest, scope):
-        self.manifest = Path(manifest).resolve()
-        self.scope = Path(scope).resolve()
+        self.manifest = _lexical(manifest)
+        self.scope = _lexical(scope)
         self.receipts = {}
 
     def _active(self):
-        if self.manifest.resolve()!=self.manifest or self.scope.resolve()!=self.scope:
+        if _plain_path(self.manifest)!=self.manifest or _plain_path(self.scope)!=self.scope:
             raise ValueError("invalid scope")
         manifest = json.loads(self.manifest.read_text(encoding="utf-8-sig"))
         policy = json.loads(self.scope.read_text(encoding="utf-8-sig"))
@@ -114,10 +132,14 @@ class Federation:
     def _build(self):
         projects, active, stamp = self._active()
         roots, nodes, calls, revisions, snapshots = {}, {}, [], {}, {}
+        # Compare declared lexical roots without probing inactive projects.
+        declared={k:_lexical(self.manifest.parent / v['root']) for k,v in projects.items()}
         for project in active:
             if not isinstance(project, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", project):
                 raise ValueError("invalid project")
-            root = (self.manifest.parent / projects[project]["root"]).resolve(strict=True)
+            if sum(value==declared[project] for value in declared.values())!=1:
+                raise ValueError('duplicate declared roots')
+            root = _plain_path(declared[project])
             if not root.is_dir() or root in roots.values() or any(root in r.parents or r in root.parents for r in roots.values()):
                 raise ValueError("overlapping roots")
             roots[project] = root
@@ -174,6 +196,7 @@ class Federation:
             bad.append({"edge":edge,"dependent_tests":witnesses})
         for project,root in roots.items():
             pinned=snapshots[project]
+            if _plain_path(root)!=root:raise ValueError('redirected root')
             if set(_tracked(root))!=set(pinned) or any(sha(local(root,p))!=h for p,h in pinned.items()):
                 raise ValueError("snapshot changed during read")
         if self._active()[2]!=stamp:

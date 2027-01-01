@@ -22,7 +22,7 @@ TOOLS = [
     ("get_symbol_source", "Проверенный код символа. Для вызова Python через импорт или подключённый SCIP укажите at=файл.py:строка вызова, query как в коде без скобок. receiver=? — классы из журнала, полное имя — наблюдавшийся переход. max_tokens — выборка, focus — буквальный текст, radius — соседи. with_revision — JSON для клиента без session. Для повтора с сохранённым ответом передайте session и since=receipt.", {"query": Q, "at": Q, "at_utf16": {"type":"array","description":"Optional exact terminal identifier [line0,start,end] in UTF-16 code units; half-open range.","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":2147483647}}, "receiver": Q, "signature_only": {"type": "boolean"}, "expected_revision": Q, "expected_proof": Q, **source_window.OPTIONS}),
     ("explore", "Вопрос или позиция в сохранённом коде. Различает подтверждение, гипотезу, неоднозначность, отсутствие, устаревание и блокировку. Для подтверждённого перехода верните source_request в get_symbol_source.",
      {"query": Q, "at": Q, "at_utf16": {"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":2147483647}}, "receiver": Q, "max_tokens": {"type":"integer","minimum":384,"maximum":8192}}),
-    ("trace_flow", "Кратчайший путь вызовов от query до target.", {"query": Q, "target": Q, "depth": INT}),
+    ("trace_flow", "Кратчайший путь вызовов от query до target.", {"query": Q, "target": Q, "depth": INT, "effect":{"type":"string","enum":["reference","write"]}}),
     ("detect_changes", "Изменения относительно индекса и их влияние. До переиндексации.", {"routes":{"type":"boolean","default":False}}),
     ("task_context", "Текст задачи или имена. Бюджет o200k_base, без токенизатора консервативно по байтам.",
      {"query": Q, "max_tokens": {"type": "integer", "minimum": 64, "maximum": 8192}, "focus": Q, "graph_rank":{"type":"boolean","default":False}, "offset": INT, "since": dict(Q, description="Continuation receipt for the same query and visible snapshot"), "view": {"type":"string","enum":["candidates","action"]}, "session": Q, "source_since": Q, "task": Q}),
@@ -411,7 +411,16 @@ def _trace_endpoint(g, query):
 
 
 def trace_flow(g, args):
+    effect=args.get('effect','reference')
+    if effect not in ('reference','write'):raise ValueError('Unknown trace effect')
+    if effect=='write':
+        from .freshness import verify_public,local,sha
+        if g.path!=local(g.root,load_config(g.root).graph) or not verify_public(g.root).get('ok'):
+            raise ValueError('Static write proof requires current verified graph; update first')
+        graph_hash=sha(g.path);g.reload()
     src, dst = (_trace_endpoint(g, args[key]) for key in ("query", "target"))
+    if effect=='write' and src['id']==dst['id']:
+        return 'No verified static BSL write witness; runtime not observed.'
     depth = min(16, max(1, int(args.get("depth", 8))))
     queue = deque([(src["id"], [])])
     seen = {src["id"]}
@@ -431,6 +440,12 @@ def trace_flow(g, args):
                 caller = g.nodes[edge["from"]]
                 mark = "?" if edge.get("how") in ("unique", "url_only") else ""
                 rows.append(f"{caller['path']}:{edge.get('line')} →{mark} " + g.label(edge["to"]))
+            if effect=='write' and chain and chain[-1].get('how')=='bsl_static_write':
+                if sha(g.path)!=graph_hash or not verify_public(g.root).get('ok') or sha(g.path)!=graph_hash:
+                    raise ValueError('Static write proof became stale; update first')
+                last=chain[-1];rows[-1]+=':'+str(last['metadata_line'])
+                rows.append(f"Static 1C write site: {g.nodes[last['from']]['path']}:{last['line']}; factory line {last['factory_line']}; runtime not observed.")
+                return '\n'.join(rows)
             if any(e.get("how") in ("bsl_form_xml","bsl_explicit_metadata") for e in chain):
                 if chain and chain[-1].get("how")=="bsl_explicit_metadata":
                     rows[-1]+=":"+str(chain[-1]["metadata_line"])
@@ -438,9 +453,15 @@ def trace_flow(g, args):
             return "\n".join(rows)
         if len(chain) < depth:
             for edge in g.out.get(key, []):
-                if (edge["rel"] in CALLS | {"calls_api", "handles", "handled_by"} or (edge["rel"]=='refers_to' and edge.get('how')=='bsl_explicit_metadata')) and edge["to"] not in seen:
+                if effect=='write':
+                    allowed=(edge['rel']=='calls' and edge.get('how') in ('local','module') and g.nodes[edge['from']].get('lang')=='bsl' and g.nodes[edge['to']].get('lang')=='bsl' or edge['rel']=='handled_by' and edge.get('how')=='bsl_form_xml' or edge['rel']=='writes' and edge.get('how')=='bsl_static_write' and edge['to']==dst['id'])
+                    if edge['to']==dst['id'] and edge.get('how')!='bsl_static_write':allowed=False
+                else:
+                    allowed=(edge['rel'] in CALLS | {'calls_api','handles','handled_by'} or edge['rel']=='refers_to' and edge.get('how')=='bsl_explicit_metadata')
+                if allowed and edge['to'] not in seen:
                     seen.add(edge["to"])
                     queue.append((edge["to"], chain + [edge]))
+    if effect=='write':return 'No verified static BSL write witness; unsupported or ambiguous flow; runtime not observed.'
     return f"В графе нет пути до глубины {depth}. Проверьте динамические действия."
 
 

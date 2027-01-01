@@ -104,3 +104,21 @@ def test_federation_scope_local_shadow_and_snapshot(tmp_path,monkeypatch):
     monkeypatch.setattr(f,'sha',mutate)
     assert obj.dispatch({'operation':'build'})=={'ok':False,'error':'not available'}
     assert done
+
+
+def test_federation_rejects_junction_and_duplicate_revoked_root(tmp_path):
+    import os
+    import pytest
+    from projectmap.federation import Federation
+    root=tmp_path/'coordinator';root.mkdir();hidden=tmp_path/'hidden';hidden.mkdir()
+    write(hidden/'api.py','def PRIVATE_JUNCTION_CANARY(): return 42\n')
+    alias=tmp_path/'alias'
+    if os.name=='nt':
+        env=dict(os.environ,PROJECTMAP_TEST_JUNCTION=str(alias),PROJECTMAP_TEST_TARGET=str(hidden))
+        subprocess.run(['powershell','-NoProfile','-NonInteractive','-Command','New-Item -ItemType Junction -Path $env:PROJECTMAP_TEST_JUNCTION -Target $env:PROJECTMAP_TEST_TARGET | Out-Null'],env=env,check=True,capture_output=True,timeout=20)
+    else:alias.symlink_to(hidden,target_is_directory=True)
+    manifest=save(root/'manifest.json',{'projects':{'alias':{'root':str(alias)},'hidden':{'root':str(hidden)}}})
+    scope=save(root/'scope.json',{'generation':1,'allow':['alias']});f=Federation(manifest,scope)
+    assert f.dispatch({'operation':'build'})=={'ok':False,'error':'not available'}
+    save(manifest,{'projects':{'alias':{'root':str(hidden)},'hidden':{'root':str(hidden)}}})
+    assert f.dispatch({'operation':'build'})=={'ok':False,'error':'not available'}

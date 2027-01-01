@@ -14,7 +14,7 @@ from xml.parsers.expat import ParserCreate, ExpatError
 
 from .adapters import Adapter, AdapterContext
 from .graphbuf import file_id, symbol_id, ui_id
-from .lang_bsl import IDENT
+from .lang_bsl import IDENT, mask
 
 MD_NS = 'http://v8.1c.ru/8.3/MDClasses'
 FORM_NS = 'http://v8.1c.ru/8.3/xcf/logform'
@@ -119,6 +119,52 @@ def _remember(ctx,path,key,record):
         facts[key+'_truncated']=True
 
 
+# Deliberately narrow BSL proof: explicit local object factory, direct receiver,
+# and a subsequent no-argument write in the same straight-line procedure.
+# Unsupported joins, dynamic code, aliases and reassignment are not guessed.
+FACTORIES = {
+    'Catalog': {'createitem','создатьэлемент'},
+    'Document': {'createdocument','создатьдокумент'},
+    'InformationRegister': {'createrecordset','создатьнаборзаписей'},
+    'AccumulationRegister': {'createrecordset','создатьнаборзаписей'},
+}
+CREATE = re.compile(r'^\s*('+IDENT+r')\s*=\s*('+IDENT+r')\s*\.\s*('+IDENT+r')\s*\.\s*('+IDENT+r')\s*\(\s*\)\s*;\s*$',re.I)
+WRITE = re.compile(r'^\s*('+IDENT+r')\s*\.\s*(Write|Записать)\s*\(\s*\)\s*;\s*$',re.I)
+PROPERTY = re.compile(r'^\s*('+IDENT+r')\s*\.\s*('+IDENT+r')\s*=\s*([^;()]*)\s*;\s*$',re.I)
+CONTROL = re.compile(r'(?<![\w.])(?:if|если|elsif|иначеесли|else|иначе|endif|конецесли|for|для|while|пока|do|цикл|enddo|конеццикла|try|попытка|except|исключение|endtry|конецпопытки|goto|перейти|return|возврат|raise|вызватьисключение|execute|выполнить)\b',re.I)
+
+
+def write_sites(text, facts):
+    if not text:return
+    lines=list(mask(text.splitlines()))
+    for symbol in facts.symbols:
+        body=lines[symbol.line:symbol.end_line-1]
+        if any(CONTROL.search(line) or line.lstrip().startswith(('#','~','&')) for line in body):
+            # Even a locally plausible receiver in an unsupported branch is not
+            # a sufficiently strong witness for this restricted projection.
+            continue
+        candidate=None
+        for num,line in enumerate(body,symbol.line+1):
+            if not line.strip():continue
+            hit=CREATE.fullmatch(line)
+            if hit:
+                var,manager,name,method=hit.groups();kind=MANAGERS.get(manager.casefold())
+                candidate=(var.casefold(),kind,name,num,method) if kind and method.casefold() in FACTORIES[kind] else None
+                continue
+            if candidate:
+                var,kind,name,created,factory=candidate
+                hit=WRITE.fullmatch(line)
+                if hit and hit[1].casefold()==var:
+                    yield symbol,dict(line=num,factory_line=created,variable=var,kind=kind,name=name,factory=factory,method=hit[2])
+                    candidate=None
+                    continue
+                prop=PROPERTY.fullmatch(line)
+                if prop and prop[1].casefold()==var:
+                    # No calls or statement separators; property assignment is
+                    # not a rebind. Other statements invalidate the witness.
+                    continue
+            candidate=None
+
 def run(ctx:AdapterContext):
     metadata=defaultdict(list)
     paths=defaultdict(list)
@@ -184,6 +230,25 @@ def run(ctx:AdapterContext):
                 continue
             ctx.edges.add(owner,file_id(target),'refers_to',call.line,
                           how='bsl_explicit_metadata',metadata_kind=kind,metadata_line=line)
+
+        witnessed=set()
+        for symbol,site in write_sites(ctx.text(path),facts):
+            witnessed.add((symbol.qualname.casefold(),site['line']))
+            hits=metadata[site['kind'],site['name'].casefold()]
+            if len(hits)!=1:
+                _remember(ctx,path,'bsl_write_unresolved',{'line':site['line'],'reason':'ambiguous' if hits else 'missing'})
+                continue
+            target,line=hits[0];owner=symbol_id(path,symbol.qualname)
+            if owner not in ctx.nodes:continue
+            key=(owner,file_id(target),'writes');record={**site,'metadata_line':line}
+            previous=ctx.edges.items.get(key)
+            if previous is not None:previous['write_evidence'].append(record)
+            ctx.edges.add(owner,file_id(target),'writes',site['line'],how='bsl_static_write',
+                          metadata_kind=site['kind'],metadata_line=line,factory_line=site['factory_line'],
+                          runtime_observed=False,write_evidence=[record])
+        for call in facts.calls:
+            if call.callee.casefold() in ('write','записать') and (call.caller.casefold(),call.line) not in witnessed:
+                _remember(ctx,path,'bsl_write_unresolved',{'line':call.line,'reason':'no unique straight-line factory binding'})
 
 
 ADAPTER=Adapter('bsl','1C managed forms and metadata references',
