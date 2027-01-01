@@ -88,6 +88,9 @@ def assess(payload):
         missing.append('handoff_record_mismatch')
     if not payload['basis']['map_verified']:
         missing.append('unverified_snapshot')
+    cutoff=payload.get('checkpoint_cutoff')
+    if not payload['basis']['scope_limited'] and cutoff is not None and cutoff.get('status')!='CURRENT':
+        missing.append('checkpoint_cutoff_not_current')
     current = {'CURRENT_DECLARATION','CURRENT_REFERENCE'}
     if not any(r.get('currentness') in current for r in payload['goals']):
         missing.append('missing_current_goal')

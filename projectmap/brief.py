@@ -63,6 +63,9 @@ def session(raw):
         transfer=s['transfer_index']
         state['missing_references']=transfer['missing_references']
         state['historic_refs']=transfer['historic']
+        cutoff=transfer.get('checkpoint_cutoff')
+        if cutoff:
+            state['checkpoint_cutoff']=pick(cutoff,'status','reasons','next_tool','observed_event_count')
         groups.setdefault('handoff',[]).extend(
             pick(r,'kind','path','line','currentness') for r in transfer['references'])
     groups['tasks']=s.get('tasks',[]) if s.get('stage')=='choose_task' else []

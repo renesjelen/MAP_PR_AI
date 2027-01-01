@@ -33,5 +33,7 @@ def save(root,task,paths):
     g=Graph(root,local(root,cfg.graph),lazy=True)
     result=json.loads(dispatch('agent_handoff',g,dict(task=task,summary=summary,next=next_step[:1200],paths=sorted(candidates)),save=True))
     require(_public_stamp(root)==public,'Scope changed')
-    return dict(result,observed_checkpoint=True,authored_goal_required=True,
+    from .checkpoint_cutoff import inspect
+    fence=inspect(root,task,worklog.latest(root,task,'handoff'))
+    return dict(result,observed_checkpoint=True,authored_goal_required=True,checkpoint_cutoff=fence,
                 independent_acceptance=False,release_authorized=False)

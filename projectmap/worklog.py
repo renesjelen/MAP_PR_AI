@@ -142,6 +142,9 @@ def _append_locked(root, task, tool, value):
         if 'snapshot' in value:
             require(value['snapshot']==snapshot(root) and value['graph_sha256']==sha(local(root,load_config(root).graph)),
                     'Изменилось основание записи. Повторите анализ.')
+    if kind=='handoff' and latest(root,task,'plan') is not None:
+        from .checkpoint_cutoff import seal
+        record['data']=dict(value,cutoff=seal(root,task,value,record['inputs']))
     text = json.dumps(dict(record,checksum=digest(record)),ensure_ascii=False,indent=2)+'\n'
     require(len(text.encode('utf8'))<4_000_000, 'Слишком большая запись')
     filename = now.strftime('%Y%m%dT%H%M%S%f')+'_'+uuid4().hex[:8]+'_'+kind+'.json'

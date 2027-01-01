@@ -324,6 +324,7 @@ def assemble(root,task):
     if isinstance(scope_pending,dict):scope_pending=scope_pending.get('status')
     if scope_pending=='required':blockers.append('scope_review_required')
     if not verified:blockers.append('map_not_verified')
+    cutoff = None if scope else state.get('transfer_index',{}).get('checkpoint_cutoff')
     payload=dict(schema=1,task=task,basis=before,decision_references=[dict(r,approval='UNKNOWN') for r in notes if r['kind'] in ('decision','rejected_option','rejection_reason')],stage=state.get('stage','UNKNOWN'),history=history,record_ids=record_ids,
                 authored_reference_record=handoff_id,goals=goals or [{'status':'UNKNOWN'}],constraints=constraints,
                 decisions=decisions,decision_proposals=decision_proposals,verified_facts=facts,checks=checks,blockers=list(dict.fromkeys(blockers)),
@@ -337,6 +338,7 @@ def assemble(root,task):
 
 
     from .transfer import assess
+    if cutoff is not None:payload['checkpoint_cutoff']=cutoff
     payload['transfer']=assess(payload)
     return payload
 
@@ -417,13 +419,15 @@ def publish(root,task,*,fault=None):
     home.mkdir(parents=True,exist_ok=True);check()
     with exclusive(root,lock_path=(home/'writer.lock').relative_to(root).as_posix()):
         check();payload=assemble(root,task);check()
+        require(payload.get('checkpoint_cutoff',{}).get('status') not in ('STALE','UNAVAILABLE'),
+                'Checkpoint cutoff changed; save a new explicit checkpoint before publishing')
         require(payload['basis']['authority']==(scope.digest if scope else None) and (scope is None or payload['basis']['map_verified']),ERROR)
         generation,files=render(payload);prior=_read_pointer(home,check)
         if prior:
             old=read_generation(home,prior,check)
             if prior['generation']==generation:
                 require(old==payload and assemble(root,task)==payload,ERROR);check()
-                return {'status':'UNCHANGED','generation':generation,'artifacts':{n:(home/generation/n).relative_to(root).as_posix() for n in RENDERED},'release_authorized':False}
+                return {'status':'UNCHANGED','generation':generation,'transfer':payload['transfer'],'artifacts':{n:(home/generation/n).relative_to(root).as_posix() for n in RENDERED},'release_authorized':False}
         folder=home/generation;manifest=_manifest(generation,files); raw=(canonical(manifest)+'\n').encode('utf8')
         pointer_body=dict(schema=1,generation=generation,manifest_sha256=bytehash(raw)); pointer=dict(pointer_body,checksum=worklog.digest(pointer_body))
         if not folder.exists():
@@ -455,6 +459,12 @@ def status(root,task):
             check();return {'status':'NO_CURRENT_SCOPE_BUNDLE','next_tool':'task_resume','release_authorized':False}
         body=read_generation(home,p,check)
         current=assemble(root,task)
+        cutoff=current.get('checkpoint_cutoff',{})
+        if cutoff.get('status') in ('STALE','UNAVAILABLE'):
+            check()
+            return {'status':'HISTORIC_OR_STALE','historic_generation':p['generation'],
+                    'reasons':['checkpoint_cutoff_changed',*cutoff.get('reasons',[])],
+                    'next_tool':'checkpoint-task','release_authorized':False}
         if body!=current:
             check()
             before=body.get('basis',{});after=current.get('basis',{})
@@ -479,7 +489,9 @@ def recover(root,task):
     home,scope,_=_position(root,task);check();require(scope==public[1] and home.is_dir(),ERROR)
     with exclusive(root,lock_path=(home/'writer.lock').relative_to(root).as_posix()):
         old_pointer=_checked(check,digest_or_none,local(root,(home/'current.json').relative_to(root).as_posix()))
-        payload=assemble(root,task);require(payload['basis']['map_verified'] and payload['basis']['authority']==(scope.digest if scope else None),ERROR)
+        payload=assemble(root,task);require(payload.get('checkpoint_cutoff',{}).get('status') not in ('STALE','UNAVAILABLE'),
+                  'Checkpoint cutoff changed; save a new explicit checkpoint')
+        require(payload['basis']['map_verified'] and payload['basis']['authority']==(scope.digest if scope else None),ERROR)
         generation,files=render(payload);manifest=_manifest(generation,files)
         raw=(canonical(manifest)+'\n').encode('utf8');pointer_body=dict(schema=1,generation=generation,manifest_sha256=bytehash(raw));pointer=dict(pointer_body,checksum=worklog.digest(pointer_body))
         require(read_generation(home,pointer,check)==payload and assemble(root,task)==payload and _checked(check,digest_or_none,local(root,(home/'current.json').relative_to(root).as_posix()))==old_pointer,ERROR);check()
