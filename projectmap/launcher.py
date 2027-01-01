@@ -168,7 +168,7 @@ def main(argv):
     if PORTABLE:
         os.environ.setdefault('PROJECTMAP_GRAMMARS', str(HERE/'assets/grammars'))
         os.environ.setdefault('TIKTOKEN_CACHE_DIR', str(HERE/'assets/tokenizer'))
-    cmds = 'setup memory update verify adopt-legacy follow compare bsl-sync scip observations mcp mcp-config call measure sync note doctor selftest handoff-bundle register-check run-check rerun-plan checkpoint-task'.split()
+    cmds = 'setup memory update verify adopt-legacy follow compare bsl-sync scip observations mcp mcp-config call measure sync note doctor selftest handoff-bundle register-check run-check rerun-plan checkpoint-task explain-line takeover-pair ts-links'.split()
     if argv and argv[0]=='core':
         return cli.main(argv[1:])
     if argv and argv[0] not in cmds+['-h','--help']:
@@ -186,6 +186,17 @@ def main(argv):
         if name in ('doctor','selftest'):
             continue
         s.add_argument('--root',type=Path,required=True)
+        if name=='explain-line':
+            s.add_argument('--path',required=True)
+            s.add_argument('--line',type=int,required=True)
+            continue
+        if name=='ts-links':
+            s.add_argument('--index',type=Path,required=True)
+            continue
+        if name=='takeover-pair':
+            s.add_argument('--left',required=True)
+            s.add_argument('--right',required=True)
+            continue
         if name in ('run-check','rerun-plan','checkpoint-task'):
             s.add_argument('--task',required=True)
             if name=='run-check':
@@ -305,6 +316,10 @@ def main(argv):
     root = a.root.resolve(strict=True)
     if not root.is_dir() or HERE.is_relative_to(root):
         raise ValueError('Укажите отдельный каталог проекта')
+    if a.cmd in ('explain-line','takeover-pair','ts-links'):
+        from projectmap.continuation_tools import report
+        print(json.dumps(report(root,a),ensure_ascii=False,indent=2))
+        return 0
     if a.cmd in ('run-check','rerun-plan','checkpoint-task'):
         from projectmap.check_runner import run,advice
         if a.cmd=='run-check':

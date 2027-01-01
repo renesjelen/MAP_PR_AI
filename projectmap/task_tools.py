@@ -484,6 +484,39 @@ def detect_changes(g, args):
     return "\n".join(lines) or "Изменений относительно индекса нет"
 
 
+def _variants(g, ordered, query, focus, count, budget):
+    matches = [g.nodes['sym:' + k] for k in ordered if 'sym:' + k in g.nodes
+               and g.nodes['sym:' + k]['label'].casefold() == query.casefold()]
+    if len(matches) <= 5 or any(_key(n).casefold() == query.casefold() for n in matches):
+        return None
+    def test(n):
+        return bool(re.search(r'(^|/)(tests?/|test_)|(_test|\.test|\.spec)\.', n['path'], re.I))
+    prefer_tests = bool(re.search('test|тест|mock', focus, re.I))
+    matches.sort(key=lambda n: (bool(focus) and focus.casefold() not in _key(n).casefold(),
+                                test(n) != prefer_tests))
+    total = len(matches)
+    head = f'Точных совпадений: {total}, тестовых: {sum(map(test, matches))}'
+    hint = 'search kind=symbol limit=100 или уточните путь::имя'
+    rows = []
+    def render(items):
+        return '\n'.join([head, *items, f'Скрыто: {total-len(items)}. {hint}'])
+    if count(render([])) > budget:
+        return head if count(head) <= budget else '…'
+    checked = set()
+    for n in matches[:100]:
+        line = f"{_key(n)}:{n['line']}" + (' [test]' if test(n) else '')
+        if count(render(rows + [line])) > budget:
+            continue
+        if n['path'] not in checked:
+            try:
+                _checked(g, n['path'])
+            except ValueError:
+                return 'Обновите индекс'
+            checked.add(n['path'])
+        rows.append(line)
+    return render(rows)
+
+
 def task_context(g, args):
     from projectmap.budget import counter
     budget = min(8192, max(64, int(args.get("max_tokens", 500))))
@@ -522,9 +555,13 @@ def task_context(g, args):
     if args.get('graph_rank'):
         from .route_context import rerank
         from .mcp_server import _impact_scope
-        queries = rerank(_impact_scope(g),ranked)[:5]
+        ordered = rerank(_impact_scope(g), ranked)
     else:
-        queries = list(dict.fromkeys(q for _, q in sorted(ranked)))[:5]
+        ordered = list(dict.fromkeys(q for _, q in sorted(ranked)))
+    variants = _variants(g, ordered, query, focus, count, budget)
+    if variants is not None:
+        return variants
+    queries = ordered[:5]
     if natural and not focus:
         # Keep headings together so a short reply includes more than one candidate.
         rows, explanations, errors, seen = [], [], [], set()

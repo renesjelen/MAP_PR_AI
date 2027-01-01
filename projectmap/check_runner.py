@@ -303,6 +303,29 @@ def run(root, task, check):
                     process_tree_attested=False)
 
 
+def _comparison(root, home, task, key, plan, current):
+    # Only registered observations with the same validated runner contract.
+    pattern = re.compile(r'bound-[0-9a-f]{64}\.json')
+    latest = None
+    for path in home.glob('bound-*.json'):
+        if not pattern.fullmatch(path.name):
+            continue
+        try:
+            path = local(root, path.relative_to(root).as_posix())
+            stat = path.stat()
+            if stat.st_size > 128000:
+                continue
+            row = json.loads(path.read_bytes())
+            if (isinstance(row, dict) and row.get('task') == task and row.get('check') == key
+                    and path.name == 'bound-'+worklog.digest(row)+'.json'
+                    and row.get('execution') != current['execution']
+                    and valid_execution(root, task, row, plan)):
+                latest = max(latest or (), (stat.st_mtime_ns, path.name, row['status']))
+        except (OSError, ValueError):
+            continue
+    return latest[-1] if latest else None
+
+
 def advice(root,task):
     """Dependency hints only. Changed/unknown snapshots never inherit PASS."""
     require(_public_stamp(root)[1] is None,ERROR)
@@ -319,7 +342,11 @@ def advice(root,task):
     result=[]
     for key,spec in sorted(specs.items()):
         status='UNKNOWN_DEPENDENCIES'
+        history={}
         row=rows.get(key,{})
+        if row.get('reason') in ('dependency_unavailable','executable_unavailable','launch_or_supervision_failed',
+                                 'stale_after_execution','registration_rejected','log_write_failed'):
+            history['unresolved_reason']=row['reason']
         name=row.get('log','')
         if isinstance(name,str) and re.fullmatch(r'bound-[a-f0-9]{64}\.json',name):
             path=local(root,rel+'/'+name)
@@ -328,9 +355,13 @@ def advice(root,task):
                 if receipt.get('task')==task and receipt.get('check')==key and valid_execution(root,task,receipt,plan):
                     now=pins(root,spec)
                     old=receipt['execution']['dependencies']
+                    prior=_comparison(root,home,task,key,plan,receipt)
+                    history=dict(last_recorded=receipt['status'],previous_recorded=prior,
+                                 changed_inputs=sorted(p for p in old if old[p]!=now.get(p)),
+                                 transition=(prior+'->'+receipt['status']) if prior else None)
                     status=('DEPENDENCY_CHANGED' if now!=old else 'DECLARED_DEPENDENCIES_UNCHANGED' if old else 'UNKNOWN_DEPENDENCIES')
         result.append(dict(check=key,dependency_status=status,current_status=state['statuses'].get(key,'NOT RUN'),
                            rerun_required=state['statuses'].get(key)!='PASS' or not state['log_receipts'].get(key,{}).get('runner_recorded'),
-                           dependency_coverage_proven=False))
+                           dependency_coverage_proven=False, **history))
     result.sort(key=lambda r:(not r['rerun_required'],r['dependency_status']!='DEPENDENCY_CHANGED',r['check']))
     return dict(task=task,checks=result,advisory=True,release_authorized=False)
