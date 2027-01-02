@@ -1,5 +1,7 @@
 # MAP_PR_AI — Local MCP Code Graph and Engineering Memory for AI Agents
 
+[![README in Russian](https://img.shields.io/badge/README-RU-2563eb?style=for-the-badge)](README.ru.md) **[Читать по-русски](README.ru.md)** · локальная карта кода и инженерная память, в том числе для 1С/BSL.
+
 [![Candidate source checks](https://github.com/renesjelen/MAP_PR_AI/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/renesjelen/MAP_PR_AI/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) ![RC8](https://img.shields.io/badge/Status-1.0.0--rc8-orange.svg)
 
 > [!NOTE]
@@ -10,6 +12,28 @@
 MAP_PR_AI is a local-first Model Context Protocol (MCP) server and command-line tool that builds a code graph and maintains project context for AI coding agents. It helps an agent navigate an existing repository, inspect source evidence, track a planned change and hand unfinished work to another session without relying solely on conversation history. It is not a coding agent, hosted service or guarantee of correct generated code.
 
 **1.0.0-rc8 · Release Candidate · public source preview.** The [tested source revision](https://github.com/renesjelen/MAP_PR_AI/commit/108857af2480d34166f06dd1e20c676a35ec073a) passed 1,035 Windows and 1,037 Linux tests (zero failures); a two-hour sustained test passed 334 updates and 24,016 MCP calls. See [RC8 verification and limits](docs/releases/1.0.0-rc8.en.md). Independent 1.0 qualification remains separate; existing tags are unchanged.
+
+## Context recovery: measured before / after
+
+| Scenario | Before (tokens) | After (tokens) |
+| --- | ---: | ---: |
+| Full `agent_start` response → fresh `mode: return` | 2,613 | **423** |
+| Compact response → unchanged state with retained receipt | 423 | **38** |
+| Native → compact first MCP request, equivalent tested result | 6,834 | **1,876** |
+| Six working-file texts → authored summary of one Qwen run | 35,631 | **85** |
+
+These are distinct measurements, not a single end-to-end or billing benchmark. The 85-token note describes one concrete run, not all information in six files. The 38-token response requires the previously retained packet and its receipt. [Recovery case study (Russian)](https://patola.ru/journal/codex-context-token-cost-map-pr-ai) · [RC8 protocol evidence](docs/releases/1.0.0-rc8.en.md) · [Return mode and hooks](docs/RETURN.en.md). The [recovery implementation](https://github.com/renesjelen/MAP_PR_AI/commit/9b819d39f1207e41397d98c72b90fd9ceb3afd66) passed **1,041 Windows tests, 9 skipped, 0 failures**; existing stable-release acceptance requirements remain separate.
+
+## Install directly from GitHub
+
+With Git and Python 3.10+ installed, activate a virtual environment and run:
+
+```bash
+python -m pip install "projectmap[tokens,scip] @ git+https://github.com/renesjelen/MAP_PR_AI.git@main"
+map-pr-ai version
+```
+
+This selects the current main candidate, not an immutable release tag. A clean Windows environment successfully installed [9b819d3](https://github.com/renesjelen/MAP_PR_AI/commit/9b819d39f1207e41397d98c72b90fd9ceb3afd66) directly from GitHub and ran model-free setup, CLI return and direct MCP (53 tools). Optional tokenization and SCIP dependencies are included; first dependency/parser setup may require network access. [Model-free quick start](#quick-start-build-a-code-map-without-a-model).
 
 RC7 introduced [continuation and navigation reports](docs/CONTINUATION.md) that provide budgeted ambiguous-symbol results, line-to-commit lookup, check-history comparisons, declared run comparisons and advisory TypeScript SCIP references.
 

@@ -2,6 +2,19 @@
 
 Source distribution; Python 3.10+. Start on a disposable project copy, with models disabled. Parser acquisition may need network access.
 
+## Install from GitHub (no local source checkout needed)
+
+With Git and Python 3.10+ available, activate a virtual environment, then install and verify the command:
+
+```bash
+python -m pip install "projectmap[tokens,scip] @ git+https://github.com/renesjelen/MAP_PR_AI.git@main"
+map-pr-ai version
+```
+
+Use a disposable copy of your own project with `map-pr-ai setup --root "<absolute project directory>" --no-models`, then `map-pr-ai call --root "<absolute project directory>" --offline --no-models agent_start --mode return --max-tokens 512`. If no verified tokenizer vocabulary is available, the budget unit is bytes; start with 4096 instead. For MCP, use the installed `map-pr-ai` executable as the stdio command with arguments `["mcp", "--root", "<absolute project directory>", "--no-models"]`. On Windows, `(Get-Command map-pr-ai).Source` returns its absolute path; on Linux/macOS, `command -v map-pr-ai`. The `mcp-config` generator in the installed package requires a prebuilt local wheel (`--uvx-from`); do not use it without that wheel. Initial parser acquisition may require network access. For repeatability pin a commit instead of `main`. The Windows clean-environment installation, model-free setup, CLI return, and direct MCP (53 tools) were verified on [9b819d3](https://github.com/renesjelen/MAP_PR_AI/commit/9b819d39f1207e41397d98c72b90fd9ceb3afd66).
+
+## Editable source checkout alternative
+
 ```powershell
 py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[tokens,scip]"

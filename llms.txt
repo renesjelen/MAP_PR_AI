@@ -6,6 +6,13 @@ Base URL: https://raw.githubusercontent.com/renesjelen/MAP_PR_AI/main/
 
 Current version: 1.0.0-rc8 stabilized Release Candidate, source preview. Tested code [108857a](https://github.com/renesjelen/MAP_PR_AI/commit/108857af2480d34166f06dd1e20c676a35ec073a): Windows 1,035 passed/5 skipped, Linux 1,037 passed/3 skipped, zero failures; 2-hour soak passed 334 edits, 24,016 MCP calls, 10 distinct injected crashes, 33 clean comparisons. [Current hosted CI](https://github.com/renesjelen/MAP_PR_AI/actions/workflows/checks.yml) is separate. Stable 1.0 qualification, independent model transfers, macOS, named IDE clients and native redistribution are not confirmed.
 
+Latest recovery implementation: [9b819d3](https://github.com/renesjelen/MAP_PR_AI/commit/9b819d39f1207e41397d98c72b90fd9ceb3afd66), 1,041 Windows tests passed, 9 skipped, 0 failures. Agent start can return a compact task-state packet and an unchanged-response receipt; local Codex lifecycle hooks are opt-in. Measured response: full 2,613 -> fresh return 423 -> unchanged repeat 38 tokens with a retained prior packet. Separate RC8 first MCP request wire context 6,834 -> 1,876 with equivalent tested result; separate authored run-note example 35,631 full-file tokens vs an 85-token note. These are not end-to-end model charges. [Recovery case study (Russian)](https://patola.ru/journal/codex-context-token-cost-map-pr-ai).
+
+Installation from GitHub main (Git + Python 3.10+, activated environment): `python -m pip install "projectmap[tokens,scip] @ git+https://github.com/renesjelen/MAP_PR_AI.git@main"`. Use a disposable project and `map-pr-ai setup --root <absolute project> --no-models`.
+
+- [Return mode and optional local Codex hooks (English)](docs/RETURN.en.md)
+- [Восстановление контекста и хуки (русский)](RETURN.md)
+
 ## Core value and boundaries
 
 - Problem: coding agents may lose architectural decisions, evidence and task state as context or executor changes.
