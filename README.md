@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Engineering case study (Russian):** [AI agent context memory and MAP_PR_AI](https://patola.ru/journal/ai-agent-context-memory-six-days). The memory experiment, project maps, revision-bound evidence and the measured limits of the approach.
 
-[Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [RC8 notes](docs/releases/1.0.0-rc8.en.md) · [AI reading guide](llms.txt) · [MIT](LICENSE)
+[Русская версия](README.ru.md) · [Quick start](docs/QUICKSTART.md) · [Context recovery](docs/RETURN.en.md) · [RC8 notes](docs/releases/1.0.0-rc8.en.md) · [AI reading guide](llms.txt) · [MIT](LICENSE)
 
 MAP_PR_AI is a local-first Model Context Protocol (MCP) server and command-line tool that builds a code graph and maintains project context for AI coding agents. It helps an agent navigate an existing repository, inspect source evidence, track a planned change and hand unfinished work to another session without relying solely on conversation history. It is not a coding agent, hosted service or guarantee of correct generated code.
 

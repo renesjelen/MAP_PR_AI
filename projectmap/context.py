@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from functools import cached_property
 from pathlib import Path
@@ -16,6 +17,40 @@ from projectmap.config import Config, private
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".idea", ".pytest_cache", "dist", "build"}
 FILE_LINK_RELATIONS = {"calls", "calls_ref", "imports", "inherits", "runs", "refers_to"}
+
+
+def git_inventory_excludes(config,root=None):
+    """Prune only literal directories already excluded by map policy.
+
+    Git applies these excludes to untracked files; tracked files are still
+    independently filtered by Config.is_ignored. Do not translate wildcard
+    rules: Git and MAP_PR_AI glob semantics differ. Bound Windows command size.
+    """
+    if config is None:return []
+    result=[];size=0; directories={}
+    def exact_directory(prefix):
+        if root is None:return True
+        parent=root.resolve()
+        for part in prefix.split('/'):
+            if parent not in directories:
+                try:directories[parent]=os.listdir(parent)
+                except OSError:return False
+            # Git can apply case-insensitive ignore matching. Only prune an
+            # existing uniquely exact directory, not differently cased files.
+            if [x for x in directories[parent] if x.casefold()==part.casefold()]!=[part]:return False
+            child=parent/part
+            if not child.is_dir() or child.resolve().as_posix()!=child.as_posix():return False
+            parent=child
+        return True
+    for pattern in sorted(set(config.ignore),key=lambda p:(len(p),p)):
+        if not pattern.endswith('/**'):continue
+        prefix=pattern[:-3]
+        if not re.fullmatch(r'[A-Za-z0-9._/-]+',prefix) or prefix.startswith('/') or '..' in prefix.split('/') or '.' in prefix.split('/'):continue
+        if not exact_directory(prefix):continue
+        arg='--exclude=/'+prefix+'/'
+        if size+len(arg)+1>16000:break
+        result.append(arg);size+=len(arg)+1
+    return result
 
 
 def tracked_files(root: Path, *, config=None) -> list[str]:
@@ -29,7 +64,7 @@ def tracked_files(root: Path, *, config=None) -> list[str]:
         return sorted(p for p in scope.pins if (config is None or not config.is_ignored(p))
                       and (base/p).resolve() == base/p and (base/p).is_file())
     try:
-        out = subprocess.run(["git", "-C", str(root), "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=12).stdout
+        out = subprocess.run(["git", "-C", str(root), "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard", *git_inventory_excludes(config,root)], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=12).stdout
         names = [p for p in out.decode("utf-8").split("\0") if p]
         return sorted({p for p in names if not private(p) and (config is None or not config.is_ignored(p)) and (root/p).is_file() and (root/p).resolve() == root.resolve()/p})
     except subprocess.TimeoutExpired as exc:

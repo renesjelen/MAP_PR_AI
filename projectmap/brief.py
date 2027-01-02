@@ -120,6 +120,20 @@ def render(root,name,args,raw):
     query={k:v for k,v in args.items() if k not in OPTIONS}
     scope=stamp([1,str(root.resolve()),name,query,budget,unit])
     state,blocks=process(raw) if name=='process_map' else session(raw)
+    if name=='agent_start' and args.get('mode')=='return':
+        maintenance=state.get('maintenance',{})
+        enrichment=raw.get('maintenance',{}).get('enrichment',{})
+        layers=enrichment.get('layers',{})
+        if maintenance.get('structure')=='current' and layers:
+            maintenance['layers']={k:pick(v,'verified','eligible','pending') for k,v in layers.items()}
+            maintenance['model_revision_verified']=enrichment.get('model_revision_verified',False)
+            complete=(enrichment.get('state')=='annotation_fingerprints_match'
+                      and all(v.get('pending')==0 and v.get('verified')==v.get('eligible')
+                              for v in layers.values()))
+            maintenance['enrich_action']='skip' if complete else 'check_worker_before_resume'
+        # Keep safety rules and task evidence ahead of onboarding material.
+        blocks={k:blocks[k] for k in ('tasks','action','handoff','plan','checks','edits',
+                'outside_plan','decisions','behavior','rules') if blocks.get(k)}
     # A different selected task must get a fresh view even if the request omitted its ID.
     scope=stamp([scope,state.get('task'),state.get('stage')=='choose_task'])
     source=stamp([scope,raw])
@@ -158,6 +172,9 @@ def render(root,name,args,raw):
             stopped.add(k)
     full=packet()
     if prior==full['receipt']:
+        if name=='agent_start' and args.get('mode')=='return':
+            return wire(dict(tool=name,view='unchanged',reuse_receipt=True,sections={},
+                             partial=True,unit=unit,release_authorized=False))
         result=dict(full,view='unchanged',sections={},reuse_receipt=True)
         del result['receipt']
     elif known:

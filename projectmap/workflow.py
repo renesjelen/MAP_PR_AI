@@ -32,7 +32,7 @@ TOOLS = {
     'project_memory':('Решения, требования и инциденты на дату, по файлам или задаче.',MEMORY_VIEW),
     'decision_history':('История одного решения с основаниями и авторами. Нужен subject.',PAGING),
     'migration_status':('Перенос требований, исходник, реализация и результаты по средам.',MEMORY_VIEW),
-    'agent_start':('Как подключиться, что прочесть и проверить, с чего продолжить.', START),
+    'agent_start':('Как подключиться, что прочесть и проверить, с чего продолжить. mode=return для восстановления задачи.', dict(START,mode={'type':'string','enum':['return']})),
     'project_overview':('Назначение, активная версия, точки входа и инструкции.',PATHS),
     'project_environment':('Языки, манифесты, наличие Git и тестов.',{}),
     'project_commands':('Команды и источники без выполнения.',{}),
@@ -144,8 +144,8 @@ def register(server):
     for name,(description,schema) in TOOLS.items():
         server.TOOLS.append((name,description,schema.copy()))
         server.HANDLERS[name]=registration(name)
-    if not server.INSTRUCTIONS.startswith('Для нового'):
-        server.INSTRUCTIONS='Для нового проекта начните с agent_start(max_tokens=768). Повторяйте с since=receipt только если помните ответ. Для подробностей уберите оба параметра. '+server.INSTRUCTIONS
+    if not server.INSTRUCTIONS.startswith('После перерыва'):
+        server.INSTRUCTIONS='После перерыва в обычном проекте вызовите agent_start(mode="return"). Для нового проекта начните с agent_start(max_tokens=768). Повторяйте с since=receipt только если помните ответ. Для подробностей уберите оба параметра. '+server.INSTRUCTIONS
 
 
 def analysis(g,args,profile,name,save):
@@ -247,6 +247,11 @@ def analysis(g,args,profile,name,save):
 
 def dispatch(name,g,args,*,save=False):
     require(not set(args)-set(TOOLS[name][1]),'Неизвестный параметр '+name)
+    returning=name=='agent_start' and 'mode' in args
+    if returning:
+        require(args['mode']=='return','Unknown agent_start mode')
+        require(not {'profile','paths'}.intersection(args),'Use scoped agent_start without mode')
+        args={k:v for k,v in args.items() if k!='mode'}
     opts={k:args[k] for k in brief.OPTIONS if k in args}
     if opts:args={k:v for k,v in args.items() if k not in opts}
     task=args.get('task')
@@ -256,6 +261,8 @@ def dispatch(name,g,args,*,save=False):
     require('note_refs' not in args or (name=='agent_handoff' and save and args.get('summary')), 'Explicit saved handoff required for authored references')
     root=g.root
     from .scope import authority
+    if returning:
+        require(authority(root) is None,'Use scoped agent_start without mode')
     if authority(root) is not None and name=='project_knowledge' and args.get('mode')=='annotations':
         require(not save,'Scoped annotation view is read only')
         from .knowledge_tools import lookup
@@ -271,6 +278,15 @@ def dispatch(name,g,args,*,save=False):
         # A malformed policy key may itself contain a private path. Local
         # explicit verify retains detailed diagnostics for the owner.
         raise ValueError('Workflow configuration invalid; run local verify for details') from None
+    if returning:
+        status=health(root)
+        if status['status'] in ('invalid','unverified','not_indexed'):
+            from .maintenance import report as maintenance_report
+            raw={'continuation':{'task':task,'stage':'no_index' if status['status']=='not_indexed' else 'verification_required',
+                                 'map':status['status'],'next_tool':'project_health',
+                                 'action':'Verify or maintain map before relying on saved task evidence.'},
+                 'maintenance':maintenance_report(root,status,exact=False)}
+            return brief.render(root,name,dict(args,**opts,mode='return'),raw)
     if name in ('task_resume','change_context'):
         from .continuity import resume
         page=dict(offset=args.get('offset',0),limit=args.get('limit',25))
@@ -297,7 +313,8 @@ def dispatch(name,g,args,*,save=False):
     elif name in ('project_memory','decision_history','migration_status'):
         result=memory.view(root,args,history=name=='decision_history',migrations=name=='migration_status')
     elif name in READ:
-        result=discover(root,profile,args,name)
+        result=({'health':status,'overview':{},'next_tools':['change_review'],'last_handoff':None}
+                if returning else discover(root,profile,args,name))
         if name=='project_overview':
             from .architecture import overview
             from .knowledge_tools import require_graph
@@ -310,7 +327,7 @@ def dispatch(name,g,args,*,save=False):
                 except (ValueError,OSError):result['architecture']=None
         if name in ('agent_start','project_health'):
             from .maintenance import report as maintenance_report
-            result['maintenance']=maintenance_report(root,result.get('health') if name=='agent_start' else result)
+            result['maintenance']=maintenance_report(root,result.get('health') if name=='agent_start' else result,exact=returning)
         if name=='agent_start':
             result['handoff_bundle']={'command':'handoff-bundle --task <task-id>','publish_flag':'--publish','automatic_execution':False,
                                       'authored_refs':'CLI --save agent_handoff: use note_refs or [map:TASK:kind] lines in visible .md paths. Kinds goal, constraint, decision, last_result, next_effect.',
@@ -396,6 +413,8 @@ def dispatch(name,g,args,*,save=False):
         from .knowledge_tools import lookup
         result['documented_invariants']=lookup(root,{'mode':'invariant','limit':5})
     result.update(tool=name,commands_executed=name=='function_history',release_authorized=False)
+    if returning:
+        return brief.render(root,name,dict(args,**opts,mode='return'),result)
     if opts:return brief.render(root,name,dict(args,**opts),result)
     if name in brief.ENABLED:return brief.wire(result)
     return json.dumps(result,ensure_ascii=False,indent=2)

@@ -42,13 +42,23 @@ def service_id(path: str, name: str) -> str:
     return f"service:{path}::{name}"
 
 
+def decode_source(raw: bytes) -> str | None:
+    """Use exactly one text contract for direct reads and cached extraction.
+
+    NUL-containing files are not UTF-8 source, even if Python can decode the
+    bytes. Do not feed them to AST/adapters or silently strip the NUL bytes.
+    """
+    if len(raw)>MAX_FILE_BYTES or b"\x00" in raw:return None
+    try:return raw.decode("utf-8-sig").replace("\r\n","\n").replace("\r","\n")
+    except UnicodeDecodeError:return None
+
+
 def read_text(root: Path, path: str) -> str | None:
     file = root / path
     try:
-        if file.stat().st_size > MAX_FILE_BYTES:
-            return None
-        return file.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
+        if file.stat().st_size > MAX_FILE_BYTES:return None
+        with file.open("rb") as stream:return decode_source(stream.read(MAX_FILE_BYTES+1))
+    except OSError:
         return None
 
 

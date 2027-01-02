@@ -10,7 +10,7 @@ from .task_tools import _text, context_many
 
 import re
 
-def trace_ui(graph, arguments):
+def trace_ui(graph, arguments, *, paths=None):
     """Verify button and case literals in the same file before adding UI evidence."""
     from projectmap.task_tools import _checked, trace_flow
     query = arguments["query"]
@@ -25,7 +25,7 @@ def trace_ui(graph, arguments):
     matches = []
     for n in graph.nodes.values():
         path = n.get("path", "")
-        if n["kind"] != "file" or not path.endswith((".js",".jsx",".ts",".tsx",".mjs")):
+        if n["kind"] != "file" or (paths is not None and path not in paths) or not path.endswith((".js",".jsx",".ts",".tsx",".mjs")):
             continue
         lines = _checked(graph, path).splitlines()
         buttons = [i for i, line in enumerate(lines, 1) if button.search(line)]
@@ -39,7 +39,12 @@ def trace_ui(graph, arguments):
     return f"По литералам {path}: кнопка {buttons}, case {cases}\n" + route
 
 
-def configure(root,journal):
+def configure(root,journal, *, search_paths=None, secondary=(), aliases=(), trace_paths=None):
+    """Optional owner-local search hints only narrow candidates; never expand scope."""
+    search_paths=None if search_paths is None else frozenset(search_paths)
+    secondary=frozenset(secondary); aliases=frozenset(aliases)
+    trace_paths=None if trace_paths is None else frozenset(trace_paths)
+    def trace(g,args):return trace_ui(g,args,paths=trace_paths)
     server.SERVER_NAME = "map_pr_ai"
     from .workflow import register
     register(server)
@@ -75,7 +80,10 @@ def configure(root,journal):
             from .context_pages import facet_query
             if facet_query(g,args["query"])[1]:
                 args=dict(args,mode="lexical")
-        hybrid = Hybrid(vectors,lambda:passages(g),paths,ui=True,reranker=ranker,candidates=True,
+        if search_paths is not None and not verification:
+            paths=paths.intersection(search_paths) or paths
+        hybrid = Hybrid(vectors,lambda:passages(g),paths,secondary=paths.intersection(secondary),
+                        aliases=aliases,ui=True,reranker=ranker,candidates=True,
                         summaries=SummarySearch(model,extra,neighbors) if model else None)
         return hybrid.task(g,args,verification=verification)
 
@@ -121,7 +129,7 @@ def configure(root,journal):
         ('context','Файл или функция, можно путь::имя.',{'query':q}),
         ('semantic_search','Поиск в документации через локальную BGE-M3.',{'query':q,'limit':dict(limit,maximum=5)})]
     server.HANDLERS.update(context=lambda g,a:context_many(g,{'queries':[a['query']]}),
-                           semantic_search=docs,task_context=search,trace_flow=trace_ui)
+                           semantic_search=docs,task_context=search,trace_flow=trace)
     if journal:
         server.TOOLS.extend([
             ('sessions','Журналы проекта по дате, без текстов.',{'limit':limit}),
@@ -155,7 +163,7 @@ def configure(root,journal):
         if name=='trace_report':
             schema.update(journey=q)
         server.TOOLS.append((name,about,schema))
-    handlers = dict(context_many=task_tools.context_many, trace_flow=trace_ui,
+    handlers = dict(context_many=task_tools.context_many, trace_flow=trace,
                     semantic_search=docs, context=server.HANDLERS['context'],
                     get_symbol_source=task_tools.get_symbol_source, explore=task_tools.explore, impact=server.tool_impact)
     handlers.update({key:v[0] for key,v in views.items()})

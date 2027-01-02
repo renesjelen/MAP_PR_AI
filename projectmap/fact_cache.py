@@ -223,7 +223,7 @@ class FactCache:
             pass
 
     def read(self, path):
-        from .graphbuf import MAX_FILE_BYTES
+        from .graphbuf import MAX_FILE_BYTES,decode_source
         file = local(self.root,path)
         with file.open('rb') as stream:
             raw = stream.read(MAX_FILE_BYTES+1)
@@ -231,10 +231,7 @@ class FactCache:
             return None
         if hashlib.sha256(raw).hexdigest() != self.inputs['files'][path]:
             raise ValueError('Файл изменился во время чтения')
-        try:
-            return raw.decode('utf-8-sig').replace('\r\n','\n').replace('\r','\n')
-        except UnicodeDecodeError:
-            return None
+        return decode_source(raw)
 
     def extract(self,parse,path,lang,text,sha,text_sha):
         grammar = 'javascript' if lang == 'html' else lang

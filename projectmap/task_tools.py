@@ -477,15 +477,8 @@ def detect_changes(g, args):
                 if key in ('modified','removed'):
                     lines.append(tool_impact(g, {'query':path,'routes':args.get('routes',False)}))
         return '\n'.join(lines) or 'Изменений относительно индекса нет'
-    from subprocess import check_output, DEVNULL, CalledProcessError, TimeoutExpired
     config = load_config(g.root)
-    try:
-        raw = check_output(["git", "-C", str(g.root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], stdin=DEVNULL,stderr=DEVNULL,timeout=12)
-        paths = raw.decode("utf8").split("\0")
-    except TimeoutExpired as exc:
-        raise ValueError("Git inventory timed out; retry after verifying local Git access.") from exc
-    except (OSError, CalledProcessError):
-        paths = tracked_files(g.root)
+    paths = tracked_files(g.root,config=config)
     current = {p for p in paths if p and not config.is_ignored(p) and (g.root / p).is_file()
                and ("file:" + p in g.nodes or not SKIP_DIRS.intersection(Path(p).parts[:-1]))}
     files = {n["path"]: n for n in g.nodes.values() if n["kind"] == "file"}
