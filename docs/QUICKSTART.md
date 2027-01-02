@@ -12,7 +12,7 @@ Copy-Item -Recurse examples\onboarding $root
 .\.venv\Scripts\python.exe map.py call --root $root --no-models agent_start --max-tokens 768
 ```
 
-For Linux/macOS, substitute the virtual environment's bin/python and shell commands. Full clean-platform qualification remains open.
+For Linux/macOS, substitute the virtual environment's bin/python and shell commands. Windows and Linux clean-wheel installation was verified on the stabilized RC8 code; macOS and real IDE-client qualification remain open.
 
 ## MCP configuration
 

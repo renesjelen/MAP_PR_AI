@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc8 — Stabilization update on main (2027-01-02)
+
+Verified action context, semantic observations, Python/TypeScript/BSL evidence, checkpoint frontier, pytest evidence, publication/recovery, cross-platform installation and 2-hour soak. No stable tag or independent certificate. [Verification and limits](docs/releases/1.0.0-rc8.en.md).
+
 ## 1.0.0-rc8 — Source preview (2027-01-01)
 
 Resumable model annotations with bounded batches and offline inventory; exact symbol lookup index; bounded reverse dependency witnesses; historical attributed test rerun hints. Repair source-only CI setup and scoped example annotations. See [RC8 evidence and limitations](docs/releases/1.0.0-rc8.en.md).
@@ -14,7 +18,7 @@ Integrated candidate, source-only release; see [RC6 notes](docs/releases/1.0.0-r
 
 [Русский](CHANGELOG.ru.md) · [Release archive](docs/releases/)
 
-The current source candidate is **0.19.0**. Intermediate reports are archived; dates/numbers are scoped to their original experiments, not advertised as public releases.
+The table below archives earlier source candidates; the current version is RC8. Intermediate reports are archived; dates/numbers are scoped to their original experiments, not advertised as public releases.
 
 | Version | Main development |
 |---|---|

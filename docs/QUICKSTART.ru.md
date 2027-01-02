@@ -12,7 +12,7 @@ Copy-Item -Recurse examples\onboarding $root
 .\.venv\Scripts\python.exe map.py call --root $root --no-models agent_start --max-tokens 768
 ```
 
-Для Linux/macOS используйте bin/python виртуальной среды и соответствующие команды оболочки. Полная квалификация на чистых платформах ещё открыта.
+Для Linux/macOS используйте bin/python виртуальной среды и команды оболочки. Чистая установка wheel стабилизированного кода RC8 проверена на Windows и Linux; macOS и реальные IDE-клиенты остаются открытыми.
 
 ## Конфигурация MCP
 

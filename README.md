@@ -1,5 +1,7 @@
 # MAP_PR_AI — Local MCP Code Graph and Engineering Memory for AI Agents
 
+[![Candidate source checks](https://github.com/renesjelen/MAP_PR_AI/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/renesjelen/MAP_PR_AI/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) ![RC8](https://img.shields.io/badge/Status-1.0.0--rc8-orange.svg)
+
 > [!NOTE]
 > **Engineering case study (Russian):** [AI agent context memory and MAP_PR_AI](https://patola.ru/journal/ai-agent-context-memory-six-days). The memory experiment, project maps, revision-bound evidence and the measured limits of the approach.
 
@@ -7,13 +9,61 @@
 
 MAP_PR_AI is a local-first Model Context Protocol (MCP) server and command-line tool that builds a code graph and maintains project context for AI coding agents. It helps an agent navigate an existing repository, inspect source evidence, track a planned change and hand unfinished work to another session without relying solely on conversation history. It is not a coding agent, hosted service or guarantee of correct generated code.
 
-**1.0.0-rc8 · Public Preview · main source snapshot.** Independent acceptance is incomplete. See the [RC8 release notes](docs/releases/1.0.0-rc8.en.md) for what was verified and what remains open. The previous tagged RC6 remains historical.
+**1.0.0-rc8 · Release Candidate · public source preview.** The [tested source revision](https://github.com/renesjelen/MAP_PR_AI/commit/108857af2480d34166f06dd1e20c676a35ec073a) passed 1,035 Windows and 1,037 Linux tests (zero failures); a two-hour sustained test passed 334 updates and 24,016 MCP calls. See [RC8 verification and limits](docs/releases/1.0.0-rc8.en.md). Independent 1.0 qualification remains separate; existing tags are unchanged.
 
-RC7 introduced [continuation and navigation reports](docs/CONTINUATION.md) provide budgeted ambiguous-symbol results, line-to-commit lookup, check-history comparisons, declared run comparisons and advisory TypeScript SCIP references.
+RC7 introduced [continuation and navigation reports](docs/CONTINUATION.md) that provide budgeted ambiguous-symbol results, line-to-commit lookup, check-history comparisons, declared run comparisons and advisory TypeScript SCIP references.
 
 RC8 adds model-free enrichment inventory and bounded resume, symbol-level impact witnesses with source anchors, indexed exact-name lookup and optional observed-test rerun priorities. [Examples and evidence](docs/REUSE-PATTERNS.md).
 
 ![MAP_PR_AI: source graph, verified context, engineering memory](docs/assets/project-map.svg)
+
+
+## Why use engineering memory alongside grep, LSP or RAG?
+
+Text search locates matching strings, language servers provide semantic navigation where supported, and vector retrieval suggests relevant fragments. A coding agent also needs to know which decisions were recorded, which checks ran on which source snapshot, which evidence is stale and what remains unresolved. MAP_PR_AI complements those tools with a local, revision-aware graph and a task lifecycle; it does not replace a compiler, IDE or runtime instrumentation.
+
+## Actual handoff output
+
+A shortened JSON selection from the recorded synthetic checkpoint-cutoff integration run (RC8 development, commit [03a7411](https://github.com/renesjelen/MAP_PR_AI/commit/03a741153c9c158fa8f7564b0efd1e4d7ebf57aa)); see the [regression tests](tests/test_checkpoint_cutoff_c2.py). Paths of private generated artifacts are omitted; field values are preserved. A recorded local check is not independent acceptance.
+
+```json
+{
+  "status": "PUBLISHED",
+  "transfer": {
+    "status": "RECORDED",
+    "missing": [],
+    "recorded_checks": 1,
+    "strict_ready": true,
+    "strict_blockers": [],
+    "independent_acceptance": false,
+    "execution_verified": false,
+    "local_runner_checks": 1,
+    "next_tool": "task_resume",
+    "task": "cutoff"
+  },
+  "release_authorized": false
+}
+```
+
+## Supported evidence and known limits
+
+| Surface | Available | Boundary |
+| --- | --- | --- |
+| Python | Static AST, imports, selected call targets, data/control paths | Dynamic dispatch, reflection and ambiguous targets are not guessed |
+| TypeScript | Advisory SCIP references with syntax alignment and partial-index fallback | External index freshness and unsupported definitions are reported; not a full compiler |
+| 1C / BSL | Bilingual .bsl / .os procedures, common-module calls, supported exported XML object references and managed-form command handlers; limited straight-line write evidence | Configurator XML for supported catalogs, documents and information/accumulation registers; no complete EDT .mdo, event subscription or runtime analysis. XML adapter skips text above 1,000,000 UTF-8 bytes |
+| Other languages | Tree-sitter/selected adapters and graph navigation | Relationship coverage varies by parser, language and framework |
+| Offline structural use | --no-models, explicit setup and verified refresh | First setup may need dependencies/grammars; semantic enrichment is optional |
+| Task lifecycle | Revision-bound receipts, scoped plans, checkpoints, strict handoff and resume | Local evidence, not independent outcome or proven autonomous agent transfer |
+| Platforms | Windows and Linux source/wheel checks | macOS and named real IDE-agent integrations are not qualified |
+
+## Source code entry points
+
+- [Extraction dispatcher](projectmap/extract.py), [BSL extractor](projectmap/lang_bsl.py) and [BSL XML adapter](projectmap/adapter_bsl.py): parsing and supported static evidence.
+- [Dependency resolution](projectmap/dependencies.py), [primary update](projectmap/primary_update.py) and [freshness](projectmap/freshness.py): incremental invalidation, publication and read-only verification.
+- [MCP server](projectmap/mcp_server.py), [action context](projectmap/action_context.py), [compact catalog](projectmap/compact_catalog.py): tools and bounded context.
+- [Decision anchors](projectmap/line_decisions.py), [checkpoint cutoff](projectmap/checkpoint_cutoff.py) and [handoff bundle](projectmap/handoff_bundle.py): authored decisions, evidence frontier and transfer.
+
 
 ## What can an AI coding agent do with MAP_PR_AI?
 
@@ -54,7 +104,7 @@ After a change, update that same disposable copy:
 .\.venv\Scripts\python.exe map.py update --root $root --no-models
 ```
 
-[Full Windows quick start, Linux/macOS notes and MCP client configuration](docs/QUICKSTART.md). Fresh-platform qualification remains open.
+[Full Windows quick start, Linux/macOS notes and MCP client configuration](docs/QUICKSTART.md). Windows and Linux clean-wheel scenarios were checked; macOS and real IDE-client qualification remain open.
 
 ## How MCP and engineering memory fit together
 
@@ -108,7 +158,7 @@ The [llms.txt](llms.txt) is a curated guide to public documentation, based on th
 
 Structural maps have been produced for 29 third-party repositories, including Aider, GitNexus, Serena and SCIP. Semantic enrichment is a separate step. This demonstrates practical indexing scale, not measured superiority or validated accuracy across all repositories. [Earlier benchmark history](docs/BENCHMARKS.md) is not RC6 acceptance evidence.
 
-The full local candidate was checked against its file manifest; the public source release is a reviewed subset. The [public CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53058803267) did not pass. Full regression qualification and independent version-1.0 acceptance are **not completed**. Check execution is explicit; local receipts are not independent attestations and arbitrary commands are not sandboxed. Platform qualification, process-tree termination, runtime ACLs, dynamic-language resolution and measured agent benefit remain open.
+The final tested RC8 code passed local Windows/Linux regression, installation, recovery and sustained concurrency checks. The [green baseline CI run](https://github.com/renesjelen/MAP_PR_AI/actions/runs/53159266808) belongs to its earlier revision; the live workflow badge shows current hosted status. Check execution is explicit; local receipts are not independent attestations and arbitrary commands are not sandboxed. Large-project local edit latency increased in paired measurements; see the [verification report](docs/releases/1.0.0-rc8.en.md). Independent agent comparisons, real IDE clients, macOS and native redistribution remain open.
 
 ## FAQ
 
