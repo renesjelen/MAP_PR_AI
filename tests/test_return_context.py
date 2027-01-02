@@ -54,7 +54,9 @@ TOOL=Path(__file__).resolve().parents[1]
 @pytest.fixture
 def actual(tmp_path,monkeypatch):
     monkeypatch.setenv('PROJECTMAP_NO_MODELS','1')
-    monkeypatch.setenv('TIKTOKEN_CACHE_DIR',str(TOOL/'assets/tokenizer'))
+    # Preserve the verified tokenizer supplied by a source-only CI runner.
+    if not os.getenv('TIKTOKEN_CACHE_DIR') and (TOOL/'assets/tokenizer').is_dir():
+        monkeypatch.setenv('TIKTOKEN_CACHE_DIR',str(TOOL/'assets/tokenizer'))
     root=shutil.copytree(TOOL/'examples/continuity',tmp_path/'project')
     assert update(root)==0
     g=Graph(root,root/'.projectmap/out/graph.json',lazy=True)
@@ -63,19 +65,30 @@ def actual(tmp_path,monkeypatch):
     return root
 
 
-def test_fresh_mcp_process_and_receipt(actual):
+@pytest.mark.parametrize('unit',['o200k_base','bytes'])
+def test_fresh_mcp_process_and_receipt(actual,unit):
+    from projectmap.budget import counter
+    if unit=='o200k_base' and counter(actual)('Hello world')!=2:
+        pytest.skip('no verified tokenizer vocabulary supplied')
     def call(args):
         data=[dict(jsonrpc='2.0',id=1,method='initialize',params=dict(protocolVersion='2025-11-25',capabilities={},clientInfo=dict(name='test',version='1'))),
               dict(jsonrpc='2.0',method='notifications/initialized'),
               dict(jsonrpc='2.0',id=2,method='tools/call',params=dict(name='agent_start',arguments=args))]
         env=dict(os.environ,PYTHONPATH=str(TOOL),PYTHONDONTWRITEBYTECODE='1')
+        if unit=='bytes':env['TIKTOKEN_CACHE_DIR']=str(actual.parent/'deliberately-missing-vocabulary')
         p=subprocess.run([sys.executable,'-B','-X','utf8','-m','projectmap.launcher','mcp','--root',str(actual),'--offline','--no-models'],
                          input=''.join(json.dumps(x)+'\n' for x in data),encoding='utf8',capture_output=True,check=True,timeout=60,env=env)
         result=next(json.loads(line)['result'] for line in p.stdout.splitlines() if json.loads(line).get('id')==2)
         assert not result['isError'],result
         return json.loads(result['content'][0]['text'])
-    args=dict(mode='return',task='RESTORE',max_tokens=1024)
+    args=dict(mode='return',task='RESTORE',max_tokens=1024 if unit=='o200k_base' else 4096)
     first=call(args)
+    assert first['unit']==unit
+    if unit=='bytes':
+        assert len(json.dumps(first,ensure_ascii=False,separators=(',',':')).encode('utf8'))<=4096
+        small=call(dict(args,max_tokens=384))
+        assert small['unit']=='bytes' and small['partial'] and not small['release_authorized']
+        assert small['view']=='details_required' or small.get('omitted')
     assert first['state']['task']=='RESTORE' and first['sections']['handoff'][0]['next']=='Inspect main.py'
     assert call(args)==first  # independent OS process, no retained local response
     second=call(dict(args,since=first['receipt']))
